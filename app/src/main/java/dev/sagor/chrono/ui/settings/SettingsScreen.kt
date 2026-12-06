@@ -77,8 +77,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onManageCategories: () -> Unit,
     onOpenWidgetSettings: () -> Unit = {},
+    onOpenDrawer: (() -> Unit)? = null,
     showBackButton: Boolean = false,
-    showBottomBarPadding: Boolean = true,
+    showBottomBarPadding: Boolean = false,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -188,17 +189,20 @@ fun SettingsScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = if (showBottomBarPadding) Modifier.padding(bottom = 86.dp) else Modifier
-            )
+            SnackbarHost(hostState = snackbarHostState)
         },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
+                    when {
+                        onOpenDrawer != null -> IconButton(
+                            onClick = onOpenDrawer,
+                            modifier = Modifier.testTag("drawer_menu_button")
+                        ) {
+                            SaxIcon(ChronoIcons.Menu, contentDescription = "Open navigation drawer", modifier = Modifier.size(22.dp))
+                        }
+                        showBackButton -> IconButton(onClick = onBack) {
                             SaxIcon(ChronoIcons.ArrowBack, contentDescription = "Back")
                         }
                     }

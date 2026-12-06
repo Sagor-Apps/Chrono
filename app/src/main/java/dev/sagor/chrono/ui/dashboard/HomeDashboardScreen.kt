@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -61,7 +62,6 @@ import dev.sagor.chrono.domain.model.EventOccurrence
 import dev.sagor.chrono.domain.model.UserPreferences
 import dev.sagor.chrono.domain.repository.CalendarRepository
 import dev.sagor.chrono.ui.components.GlassCard
-import dev.sagor.chrono.ui.cultural.CulturalCalendarTab
 import dev.sagor.chrono.ui.home.components.EventAgendaCard
 import dev.sagor.chrono.ui.home.components.FreeSlotSheet
 import dev.sagor.chrono.ui.home.components.TaskAgendaCard
@@ -188,14 +188,17 @@ class HomeDashboardViewModel @Inject constructor(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeDashboardScreen(
+    onOpenDrawer: () -> Unit,
     onOpenEventDetail: (EventOccurrence) -> Unit,
     onOpenEventEditor: (eventId: Long?, initialDate: LocalDate?, initialTime: LocalTime?) -> Unit,
     onOpenTaskEditor: (taskId: Long?, initialDate: LocalDate?) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenFullMonth: () -> Unit,
-    onOpenCulturalTab: (CulturalCalendarTab) -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenBangla: () -> Unit,
+    onOpenHijri: () -> Unit,
+    onOpenWorldCalendars: () -> Unit = {},
+    onOpenHolidaysMoon: () -> Unit = {},
     viewModel: HomeDashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -254,6 +257,19 @@ fun HomeDashboardScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("drawer_menu_button")
+                    ) {
+                        SaxIcon(
+                            resId = ChronoIcons.Menu,
+                            contentDescription = "Open navigation drawer",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                },
                 title = {
                     Column {
                         Text(
@@ -295,17 +311,6 @@ fun HomeDashboardScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.testTag("dashboard_settings_button")
-                    ) {
-                        SaxIcon(
-                            ChronoIcons.Settings,
-                            contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             )
         }
@@ -314,8 +319,9 @@ fun HomeDashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .navigationBarsPadding()
                 .testTag("home_dashboard_list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Triple-Calendar Glass Bento Hero (English + বাংলা + Arabic/Hijri)
@@ -426,7 +432,7 @@ fun HomeDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Surface(
-                                onClick = { onOpenCulturalTab(CulturalCalendarTab.BANGLA) },
+                                onClick = onOpenBangla,
                                 shape = RoundedCornerShape(20.dp),
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -483,7 +489,7 @@ fun HomeDashboardScreen(
                             }
 
                             Surface(
-                                onClick = { onOpenCulturalTab(CulturalCalendarTab.HIJRI) },
+                                onClick = onOpenHijri,
                                 shape = RoundedCornerShape(20.dp),
                                 color = MaterialTheme.colorScheme.tertiaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -620,6 +626,75 @@ fun HomeDashboardScreen(
                             .testTag("dash_free_time_btn"),
                         onClick = { showFreeSlotSheet = true }
                     )
+                }
+            }
+
+            // 2b. World Calendars & Moon Explorer Shortcuts
+            item(key = "explore_shortcuts") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onOpenWorldCalendars,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("dash_world_calendars_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SaxIcon(
+                                resId = ChronoIcons.Global,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "World Calendars",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenHolidaysMoon,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("dash_holidays_moon_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SaxIcon(
+                                resId = ChronoIcons.Moon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Holidays & Moon",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 

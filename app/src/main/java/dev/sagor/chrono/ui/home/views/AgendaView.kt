@@ -97,7 +97,7 @@ fun AgendaView(
             modifier = modifier
                 .fillMaxSize()
                 .testTag("agenda_empty_view"),
-            contentPadding = PaddingValues(top = 24.dp, bottom = 116.dp)
+            contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp)
         ) {
             item {
                 EmptyScheduleView(
@@ -113,7 +113,7 @@ fun AgendaView(
             modifier = modifier
                 .fillMaxSize()
                 .testTag("agenda_list"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 116.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "year_agenda_summary") {

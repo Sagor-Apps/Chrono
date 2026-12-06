@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -150,7 +152,7 @@ class CulturalCalendarViewModel @Inject constructor(
                 bundle.startGregorianDate.minusDays(7) to bundle.endGregorianDate.plusDays(7)
             }
         }
-    }
+    }.distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val occFlow = rangeFlow.flatMapLatest { (s, e) ->
@@ -193,7 +195,9 @@ class CulturalCalendarViewModel @Inject constructor(
         )
 
     fun setTab(tab: CulturalCalendarTab) {
-        _tab.value = tab
+        if (_tab.value != tab) {
+            _tab.value = tab
+        }
     }
 
     fun selectDate(date: LocalDate) {
@@ -213,18 +217,24 @@ class CulturalCalendarViewModel @Inject constructor(
         }
     }
 
-    fun jumpToToday() {
+    fun jumpToToday(tab: CulturalCalendarTab) {
         val now = LocalDate.now()
         val offset = uiState.value.preferences.hijriOffsetDays
-        val b = SecondaryCalendarConverter.toBangla(now)
-        val h = SecondaryCalendarConverter.toHijri(now, offset)
         _selectedDate.value = now
-        _banglaYm.value = b.year to b.monthNumber
-        _hijriYm.value = h.year to h.monthNumber
+        when (tab) {
+            CulturalCalendarTab.BANGLA -> {
+                val b = SecondaryCalendarConverter.toBangla(now)
+                _banglaYm.value = b.year to b.monthNumber
+            }
+            CulturalCalendarTab.HIJRI -> {
+                val h = SecondaryCalendarConverter.toHijri(now, offset)
+                _hijriYm.value = h.year to h.monthNumber
+            }
+        }
     }
 
-    fun stepMonth(delta: Int) {
-        when (_tab.value) {
+    fun stepMonth(tab: CulturalCalendarTab, delta: Int) {
+        when (tab) {
             CulturalCalendarTab.BANGLA -> {
                 val (y, m) = _banglaYm.value
                 val total = y * 12 + (m - 1) + delta
@@ -256,29 +266,65 @@ class CulturalCalendarViewModel @Inject constructor(
 }
 
 /**
- * Dedicated Bangla & Arabic (Hijri) Calendar tab with Bangladesh Bangla Academy 2019
- * solar rules and adjustable Bangladesh Hijri moon-sighting offset.
- * Uses only Bangla and English text/numbers (zero Arabic script or numerals).
+ * Dedicated standalone বাংলা (Bangla) Calendar screen following Bangla Academy 2019 Bangladesh rules.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CulturalCalendarScreen(
-    initialTab: CulturalCalendarTab? = null,
-    onConsumedInitialTab: () -> Unit = {},
+fun BanglaCalendarScreen(
+    onOpenDrawer: () -> Unit,
     onOpenEventDetail: (EventOccurrence) -> Unit,
     onOpenEventEditor: (eventId: Long?, initialDate: LocalDate?, initialTime: LocalTime?) -> Unit,
     onOpenTaskEditor: (taskId: Long?, initialDate: LocalDate?) -> Unit,
-    onOpenSettings: () -> Unit,
     viewModel: CulturalCalendarViewModel = hiltViewModel()
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-    LaunchedEffect(initialTab) {
-        if (initialTab != null) {
-            viewModel.setTab(initialTab)
-            onConsumedInitialTab()
-        }
+    LaunchedEffect(Unit) {
+        viewModel.setTab(CulturalCalendarTab.BANGLA)
     }
+    DedicatedCulturalCalendarScaffold(
+        tab = CulturalCalendarTab.BANGLA,
+        onOpenDrawer = onOpenDrawer,
+        onOpenEventDetail = onOpenEventDetail,
+        onOpenEventEditor = onOpenEventEditor,
+        onOpenTaskEditor = onOpenTaskEditor,
+        viewModel = viewModel
+    )
+}
+
+/**
+ * Dedicated standalone Arabic (Hijri) Calendar screen in Bangla & English letters/numbers only,
+ * with adjustable Bangladesh moon-sighting offset, moon phases, and White Days indicator.
+ */
+@Composable
+fun HijriCalendarScreen(
+    onOpenDrawer: () -> Unit,
+    onOpenEventDetail: (EventOccurrence) -> Unit,
+    onOpenEventEditor: (eventId: Long?, initialDate: LocalDate?, initialTime: LocalTime?) -> Unit,
+    onOpenTaskEditor: (taskId: Long?, initialDate: LocalDate?) -> Unit,
+    viewModel: CulturalCalendarViewModel = hiltViewModel()
+) {
+    LaunchedEffect(Unit) {
+        viewModel.setTab(CulturalCalendarTab.HIJRI)
+    }
+    DedicatedCulturalCalendarScaffold(
+        tab = CulturalCalendarTab.HIJRI,
+        onOpenDrawer = onOpenDrawer,
+        onOpenEventDetail = onOpenEventDetail,
+        onOpenEventEditor = onOpenEventEditor,
+        onOpenTaskEditor = onOpenTaskEditor,
+        viewModel = viewModel
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DedicatedCulturalCalendarScaffold(
+    tab: CulturalCalendarTab,
+    onOpenDrawer: () -> Unit,
+    onOpenEventDetail: (EventOccurrence) -> Unit,
+    onOpenEventEditor: (eventId: Long?, initialDate: LocalDate?, initialTime: LocalTime?) -> Unit,
+    onOpenTaskEditor: (taskId: Long?, initialDate: LocalDate?) -> Unit,
+    viewModel: CulturalCalendarViewModel
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -286,9 +332,22 @@ fun CulturalCalendarScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("drawer_menu_button")
+                    ) {
+                        SaxIcon(
+                            resId = ChronoIcons.Menu,
+                            contentDescription = "Open navigation drawer",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                },
                 title = {
                     Text(
-                        text = if (state.activeTab == CulturalCalendarTab.BANGLA) "বাংলা Calendar" else "Arabic (Hijri)",
+                        text = if (tab == CulturalCalendarTab.BANGLA) "বাংলা Calendar" else "Arabic (Hijri)",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -301,9 +360,11 @@ fun CulturalCalendarScreen(
                         onClick = { viewModel.toggleBanglaDigits() },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.padding(end = 4.dp)
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .testTag("cultural_digit_toggle")
                     ) {
-                        val toggleLabel = when (state.activeTab) {
+                        val toggleLabel = when (tab) {
                             CulturalCalendarTab.BANGLA -> if (state.useBanglaDigits) "১২৩" else "123"
                             CulturalCalendarTab.HIJRI -> if (state.useBanglaDigits) "বাং" else "EN"
                         }
@@ -312,15 +373,15 @@ fun CulturalCalendarScreen(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
                     Surface(
-                        onClick = { viewModel.jumpToToday() },
+                        onClick = { viewModel.jumpToToday(tab) },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier
-                            .padding(end = 2.dp)
+                            .padding(end = 10.dp)
                             .testTag("cultural_today_btn")
                     ) {
                         Text(
@@ -331,18 +392,15 @@ fun CulturalCalendarScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        SaxIcon(ChronoIcons.Settings, contentDescription = "Settings", modifier = Modifier.size(20.dp))
-                    }
                 }
             )
         }
     ) { innerPadding ->
         CulturalCalendarBody(
+            tab = tab,
             state = state,
-            onSelectTab = viewModel::setTab,
             onSelectDate = viewModel::selectDate,
-            onStepMonth = viewModel::stepMonth,
+            onStepMonth = { delta -> viewModel.stepMonth(tab, delta) },
             onSetHijriOffset = viewModel::setHijriOffsetDays,
             onToggleTask = viewModel::toggleTaskCompletion,
             onRescheduleTaskTomorrow = viewModel::rescheduleTaskTomorrow,
@@ -352,14 +410,15 @@ fun CulturalCalendarScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .navigationBarsPadding()
         )
     }
 }
 
 @Composable
 private fun CulturalCalendarBody(
+    tab: CulturalCalendarTab,
     state: CulturalCalendarUiState,
-    onSelectTab: (CulturalCalendarTab) -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     onStepMonth: (Int) -> Unit,
     onSetHijriOffset: (Int) -> Unit,
@@ -378,21 +437,25 @@ private fun CulturalCalendarBody(
     val fullDateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()) }
     val shortDateFormatter = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
 
-    val banglaBundle = remember(state.banglaYear, state.banglaMonth, weekStart, hijriOffset) {
-        SecondaryCalendarConverter.buildBanglaMonthBundle(
-            banglaYear = state.banglaYear,
-            monthNumber = state.banglaMonth,
-            weekStartDayValue = weekStart.toJavaDayOfWeek().value,
-            hijriOffsetDays = hijriOffset
-        )
+    val banglaBundle = remember(tab, state.banglaYear, state.banglaMonth, weekStart, hijriOffset) {
+        if (tab == CulturalCalendarTab.BANGLA) {
+            SecondaryCalendarConverter.buildBanglaMonthBundle(
+                banglaYear = state.banglaYear,
+                monthNumber = state.banglaMonth,
+                weekStartDayValue = weekStart.toJavaDayOfWeek().value,
+                hijriOffsetDays = hijriOffset
+            )
+        } else null
     }
-    val hijriBundle = remember(state.hijriYear, state.hijriMonth, weekStart, hijriOffset) {
-        SecondaryCalendarConverter.buildHijriMonthBundle(
-            hijriYear = state.hijriYear,
-            monthNumber = state.hijriMonth,
-            weekStartDayValue = weekStart.toJavaDayOfWeek().value,
-            hijriOffsetDays = hijriOffset
-        )
+    val hijriBundle = remember(tab, state.hijriYear, state.hijriMonth, weekStart, hijriOffset) {
+        if (tab == CulturalCalendarTab.HIJRI) {
+            SecondaryCalendarConverter.buildHijriMonthBundle(
+                hijriYear = state.hijriYear,
+                monthNumber = state.hijriMonth,
+                weekStartDayValue = weekStart.toJavaDayOfWeek().value,
+                hijriOffsetDays = hijriOffset
+            )
+        } else null
     }
 
     val occurrencesByDate = remember(state.occurrences) { state.occurrences.groupBy { it.occurrenceDate } }
@@ -409,47 +472,9 @@ private fun CulturalCalendarBody(
 
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 2-Tab Pill Switcher: বাংলা | Arabic (Hijri)
-        item(key = "cultural_tab_switcher") {
-            GlassCard(
-                shape = RoundedCornerShape(20.dp),
-                tintColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CulturalCalendarTab.entries.forEach { tab ->
-                        val selected = state.activeTab == tab
-                        Surface(
-                            onClick = { onSelectTab(tab) },
-                            shape = RoundedCornerShape(15.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .testTag("cultural_tab_${tab.name.lowercase()}")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Month Calendar Grid Card
         item(key = "cultural_grid_card") {
             GlassCard(
@@ -458,7 +483,7 @@ private fun CulturalCalendarBody(
                 alpha = 0.90f,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(Unit) {
+                    .pointerInput(tab) {
                         var totalDrag = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { totalDrag = 0f },
@@ -481,7 +506,6 @@ private fun CulturalCalendarBody(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Header with prev/next arrows (month name + era/season, no Gregorian year clutter)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -501,25 +525,32 @@ private fun CulturalCalendarBody(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.weight(1f)
                         ) {
-                            val title = when (state.activeTab) {
-                                CulturalCalendarTab.BANGLA ->
+                            val title = when (tab) {
+                                CulturalCalendarTab.BANGLA -> {
+                                    val b = banglaBundle!!
                                     if (state.useBanglaDigits) {
-                                        "${banglaBundle.scriptMonthName} ${SecondaryCalendarConverter.toBanglaDigits(banglaBundle.banglaYear)}"
+                                        "${b.scriptMonthName} ${SecondaryCalendarConverter.toBanglaDigits(b.banglaYear)}"
                                     } else {
-                                        "${banglaBundle.monthName} ${banglaBundle.banglaYear}"
+                                        "${b.monthName} ${b.banglaYear}"
                                     }
-                                CulturalCalendarTab.HIJRI ->
-                                    if (state.useBanglaDigits) {
-                                        "${hijriBundle.scriptMonthName} ${hijriBundle.hijriYear} AH"
-                                    } else {
-                                        "${hijriBundle.monthName} ${hijriBundle.hijriYear} AH"
-                                    }
-                            }
-                            val subtitle = when (state.activeTab) {
-                                CulturalCalendarTab.BANGLA ->
-                                    "${banglaBundle.monthName} • ${banglaBundle.seasonName}"
+                                }
                                 CulturalCalendarTab.HIJRI -> {
-                                    val altName = if (state.useBanglaDigits) hijriBundle.monthName else hijriBundle.scriptMonthName
+                                    val h = hijriBundle!!
+                                    if (state.useBanglaDigits) {
+                                        "${h.scriptMonthName} ${h.hijriYear} AH"
+                                    } else {
+                                        "${h.monthName} ${h.hijriYear} AH"
+                                    }
+                                }
+                            }
+                            val subtitle = when (tab) {
+                                CulturalCalendarTab.BANGLA -> {
+                                    val b = banglaBundle!!
+                                    "${b.monthName} • ${b.seasonName}"
+                                }
+                                CulturalCalendarTab.HIJRI -> {
+                                    val h = hijriBundle!!
+                                    val altName = if (state.useBanglaDigits) h.monthName else h.scriptMonthName
                                     "$altName • ${selectedMoon.name} (${selectedMoon.illuminationPercent}%)" +
                                         if (selectedMoon.isWhiteDay) " • White Day" else ""
                                 }
@@ -553,8 +584,8 @@ private fun CulturalCalendarBody(
                         }
                     }
 
-                    // Bangladesh Moon-Sighting Offset bar when viewing Arabic (Hijri)
-                    if (state.activeTab == CulturalCalendarTab.HIJRI) {
+                    // Bangladesh Moon-Sighting Offset bar exclusively on Hijri Calendar
+                    if (tab == CulturalCalendarTab.HIJRI) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
@@ -592,7 +623,7 @@ private fun CulturalCalendarBody(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         weekdays.forEach { dow ->
                             val wdLabel = when {
-                                state.activeTab == CulturalCalendarTab.BANGLA && state.useBanglaDigits ->
+                                tab == CulturalCalendarTab.BANGLA && state.useBanglaDigits ->
                                     SecondaryCalendarConverter.getBanglaWeekdayShort(dow)
                                 else ->
                                     dow.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3)
@@ -608,55 +639,44 @@ private fun CulturalCalendarBody(
                         }
                     }
 
-                    // Animated Grid
                     val gridTarget = remember(
-                        state.activeTab,
+                        tab,
                         state.banglaYear,
                         state.banglaMonth,
                         state.hijriYear,
                         state.hijriMonth,
                         hijriOffset
                     ) {
-                        when (state.activeTab) {
-                            CulturalCalendarTab.BANGLA ->
-                                Triple(CulturalCalendarTab.BANGLA, state.banglaYear, state.banglaMonth)
-                            CulturalCalendarTab.HIJRI ->
-                                Triple(CulturalCalendarTab.HIJRI, state.hijriYear, state.hijriMonth)
+                        when (tab) {
+                            CulturalCalendarTab.BANGLA -> Triple(tab, state.banglaYear, state.banglaMonth)
+                            CulturalCalendarTab.HIJRI -> Triple(tab, state.hijriYear, state.hijriMonth)
                         }
                     }
 
                     AnimatedContent(
                         targetState = gridTarget,
                         transitionSpec = {
-                            (fadeIn() + slideInHorizontally { it / 8 * lastDirection }) togetherWith
-                                (fadeOut() + slideOutHorizontally { -it / 8 * lastDirection })
+                            (fadeIn() + slideInHorizontally { it / 10 * lastDirection }) togetherWith
+                                (fadeOut() + slideOutHorizontally { -it / 10 * lastDirection })
                         },
                         label = "cultural_month_grid_anim"
                     ) { target ->
                         val targetDays = remember(target, weekStart, hijriOffset) {
                             when (target.first) {
                                 CulturalCalendarTab.BANGLA ->
-                                    if (target.second == state.banglaYear && target.third == state.banglaMonth) {
-                                        banglaBundle.gridDays
-                                    } else {
-                                        SecondaryCalendarConverter.buildBanglaMonthBundle(
-                                            banglaYear = target.second,
-                                            monthNumber = target.third,
-                                            weekStartDayValue = weekStart.toJavaDayOfWeek().value,
-                                            hijriOffsetDays = hijriOffset
-                                        ).gridDays
-                                    }
+                                    banglaBundle?.gridDays ?: SecondaryCalendarConverter.buildBanglaMonthBundle(
+                                        banglaYear = target.second,
+                                        monthNumber = target.third,
+                                        weekStartDayValue = weekStart.toJavaDayOfWeek().value,
+                                        hijriOffsetDays = hijriOffset
+                                    ).gridDays
                                 CulturalCalendarTab.HIJRI ->
-                                    if (target.second == state.hijriYear && target.third == state.hijriMonth) {
-                                        hijriBundle.gridDays
-                                    } else {
-                                        SecondaryCalendarConverter.buildHijriMonthBundle(
-                                            hijriYear = target.second,
-                                            monthNumber = target.third,
-                                            weekStartDayValue = weekStart.toJavaDayOfWeek().value,
-                                            hijriOffsetDays = hijriOffset
-                                        ).gridDays
-                                    }
+                                    hijriBundle?.gridDays ?: SecondaryCalendarConverter.buildHijriMonthBundle(
+                                        hijriYear = target.second,
+                                        monthNumber = target.third,
+                                        weekStartDayValue = weekStart.toJavaDayOfWeek().value,
+                                        hijriOffsetDays = hijriOffset
+                                    ).gridDays
                             }
                         }
                         val rows = remember(targetDays) { targetDays.chunked(7) }
@@ -674,7 +694,7 @@ private fun CulturalCalendarBody(
 
                                         CulturalSingleDayCell(
                                             item = dayItem,
-                                            tab = state.activeTab,
+                                            tab = tab,
                                             useBanglaDigits = state.useBanglaDigits,
                                             isToday = isToday,
                                             isSelected = isSelected,
@@ -692,7 +712,7 @@ private fun CulturalCalendarBody(
             }
         }
 
-        // Selected Date Bridge Card (English + Bangla + Hijri)
+        // Selected Date Bridge Card
         item(key = "selected_triple_detail") {
             GlassCard(
                 shape = RoundedCornerShape(24.dp),
@@ -719,7 +739,11 @@ private fun CulturalCalendarBody(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Bangladesh Standard • বাংলা & Hijri",
+                                text = if (tab == CulturalCalendarTab.BANGLA) {
+                                    "Bangla Academy Standard • ${SecondaryCalendarConverter.getBanglaWeekday(state.selectedDate.dayOfWeek)}"
+                                } else {
+                                    "Hijri Lunar • ${selectedMoon.name} (${selectedMoon.illuminationPercent}%)"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -794,7 +818,11 @@ private fun CulturalCalendarBody(
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                                 Text(
-                                    text = "${selectedMoon.name} (${selectedMoon.illuminationPercent}%)",
+                                    text = if (selectedMoon.isWhiteDay) {
+                                        "White Day • ${selectedMoon.illuminationPercent}% Moon"
+                                    } else {
+                                        "${selectedMoon.name} (${selectedMoon.illuminationPercent}%)"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                 )
@@ -862,6 +890,7 @@ private fun CulturalSingleDayCell(
             item.hijriDate.day.toString()
     }
     val subText = "${item.gregorianDate.dayOfMonth}"
+    val isWhiteDay = tab == CulturalCalendarTab.HIJRI && item.inPrimaryMonth && item.hijriDate.day in 13..15
 
     val primary = MaterialTheme.colorScheme.primary
     val circleTextColor = when {
@@ -876,13 +905,17 @@ private fun CulturalSingleDayCell(
             .aspectRatio(0.84f)
             .clip(RoundedCornerShape(12.dp))
             .then(
-                if (isSelected && !isToday) {
-                    Modifier.border(
+                when {
+                    isSelected && !isToday -> Modifier.border(
                         1.5.dp,
                         primary.copy(alpha = 0.65f),
                         RoundedCornerShape(12.dp)
                     )
-                } else Modifier
+                    isWhiteDay && !isToday -> Modifier.background(
+                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
+                    )
+                    else -> Modifier
+                }
             )
             .clickable(onClick = onClick)
             .padding(vertical = 3.dp),

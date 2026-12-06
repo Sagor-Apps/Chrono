@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -79,7 +80,7 @@ class HomeViewModel @Inject constructor(
         }
         // Always include today so Today Insight banner stays accurate regardless of viewed month
         minOf(baseStart, today) to maxOf(baseEnd, today.plusDays(1))
-    }
+    }.distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val occurrencesFlow = queryRangeFlow.flatMapLatest { (start, end) ->

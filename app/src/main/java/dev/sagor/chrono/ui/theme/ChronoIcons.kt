@@ -46,6 +46,9 @@ object ChronoIcons {
     val Music = R.drawable.ic_sax_music
     val Grid = R.drawable.ic_sax_grid
     val Countdown = R.drawable.ic_sax_countdown
+    val Menu = R.drawable.ic_sax_menu
+    val Global = R.drawable.ic_sax_global
+    val Calculator = R.drawable.ic_sax_calculator
 }
 
 @Composable

@@ -275,7 +275,7 @@ fun DayView(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(112.dp))
+            Spacer(modifier = Modifier.height(72.dp))
             }
         }
     }

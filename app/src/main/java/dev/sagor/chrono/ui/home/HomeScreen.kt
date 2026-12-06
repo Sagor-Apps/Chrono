@@ -96,13 +96,11 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    onOpenDrawer: () -> Unit,
     onOpenEventDetail: (EventOccurrence) -> Unit,
     onOpenEventEditor: (eventId: Long?, initialDate: LocalDate?, initialTime: LocalTime?) -> Unit,
     onOpenTaskEditor: (taskId: Long?, initialDate: LocalDate?) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenSettings: () -> Unit,
-    showBottomBarPadding: Boolean = true,
-    showSettingsAction: Boolean = true,
     externalJumpEpochDay: Long? = null,
     onConsumedExternalJump: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
@@ -166,10 +164,7 @@ fun HomeScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = if (showBottomBarPadding) Modifier.padding(bottom = 86.dp) else Modifier
-            )
+            SnackbarHost(hostState = snackbarHostState)
         },
         topBar = {
             TopAppBar(
@@ -178,6 +173,19 @@ fun HomeScreen(
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
                     actionIconContentColor = MaterialTheme.colorScheme.onBackground
                 ),
+                navigationIcon = {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("drawer_menu_button")
+                    ) {
+                        SaxIcon(
+                            resId = ChronoIcons.Menu,
+                            contentDescription = "Open navigation drawer",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                },
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -287,21 +295,12 @@ fun HomeScreen(
                     ) {
                         SaxIcon(ChronoIcons.Search, contentDescription = "Search events and tasks", modifier = Modifier.size(20.dp))
                     }
-
-                    if (showSettingsAction) {
-                        IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier.testTag("settings_button")
-                        ) {
-                            SaxIcon(ChronoIcons.Settings, contentDescription = "Settings", modifier = Modifier.size(20.dp))
-                        }
-                    }
                 }
             )
         },
         floatingActionButton = {
             Column(
-                modifier = if (showBottomBarPadding) Modifier.navigationBarsPadding().padding(bottom = 78.dp) else Modifier,
+                modifier = Modifier.navigationBarsPadding(),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -361,7 +360,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .then(if (showBottomBarPadding) Modifier.padding(bottom = 80.dp) else Modifier)
+                .navigationBarsPadding()
         ) {
             // Segmented View Switcher (Month / Week / Day / Agenda / Year) for English Calendar
             GlassCard(

@@ -379,4 +379,43 @@ class RecurrenceAndCalendarTest {
         assertEquals("Right", customRight.numberAlignment.displayName)
         assertEquals("Center", defaultConfig.numberAlignment.displayName)
     }
+
+    @Test
+    fun `world calendar converters calculate persian saka japanese and iso week accurately`() {
+        val nowruz2026 = LocalDate.of(2026, 3, 21)
+        val persian = dev.sagor.chrono.domain.calendar.WorldCalendarConverter.toPersian(nowruz2026)
+        assertEquals(1405, persian.year)
+        assertEquals(1, persian.month)
+        assertEquals(1, persian.day)
+        assertEquals("Farvardin", persian.monthName)
+        assertEquals(
+            nowruz2026,
+            dev.sagor.chrono.domain.calendar.WorldCalendarConverter.persianToGregorian(
+                persian.year,
+                persian.month,
+                persian.day
+            )
+        )
+
+        val persianBundle = dev.sagor.chrono.domain.calendar.WorldCalendarConverter.buildPersianMonthBundle(
+            pYear = 1405,
+            pMonth = 1,
+            weekStartDayValue = DayOfWeek.SATURDAY.value
+        )
+        assertEquals(31, persianBundle.cells.count { it.inMonth })
+
+        val chaitraStart2026 = LocalDate.of(2026, 3, 22)
+        val saka = dev.sagor.chrono.domain.calendar.WorldCalendarConverter.toSaka(chaitraStart2026)
+        assertEquals(1948, saka.year)
+        assertEquals(1, saka.month)
+        assertEquals(1, saka.day)
+        assertEquals("Chaitra", saka.monthName)
+
+        val jp = dev.sagor.chrono.domain.calendar.WorldCalendarConverter.toJapaneseEra(nowruz2026)
+        assertEquals("Reiwa", jp.eraLabel)
+        assertEquals(8, jp.year)
+
+        val iso = dev.sagor.chrono.domain.calendar.WorldCalendarConverter.toIsoWeekSummary(LocalDate.of(2026, 1, 1))
+        assertEquals("W01-4 • 2026", iso)
+    }
 }

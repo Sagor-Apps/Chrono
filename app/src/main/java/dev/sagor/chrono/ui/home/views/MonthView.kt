@@ -144,7 +144,7 @@ fun MonthView(
                 modifier = Modifier
                     .weight(1.15f)
                     .fillMaxHeight()
-                    .padding(bottom = 96.dp),
+                    .padding(bottom = 16.dp),
                 shape = RoundedCornerShape(26.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -152,7 +152,7 @@ fun MonthView(
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalPager(
                         state = pagerState,
-                        beyondViewportPageCount = 1,
+                        beyondViewportPageCount = 0,
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
                         val pageMonth = anchorMonth.plusMonths((page - MONTH_PAGER_BASE_INDEX).toLong())
@@ -201,7 +201,7 @@ fun MonthView(
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalPager(
                         state = pagerState,
-                        beyondViewportPageCount = 1,
+                        beyondViewportPageCount = 0,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (secondaryCalendar == SecondaryCalendarType.NONE) 292.dp else 334.dp)
@@ -510,7 +510,7 @@ private fun SelectedDayAgendaPane(
         if (occurrences.isEmpty() && tasks.isEmpty()) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp)
+                contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 item {
                     EmptyScheduleView(
@@ -523,7 +523,7 @@ private fun SelectedDayAgendaPane(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 116.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(

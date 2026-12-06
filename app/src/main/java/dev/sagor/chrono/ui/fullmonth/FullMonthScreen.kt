@@ -153,8 +153,10 @@ class FullMonthViewModel @Inject constructor(
         tasksFlow,
         repository.preferences
     ) { ym, occs, tasks, prefs ->
-        val occCount = occs.count { YearMonth.from(it.occurrenceDate) == ym }
-        val taskCount = tasks.count { YearMonth.from(it.dueDate) == ym }
+        val mStart = ym.atDay(1)
+        val mEnd = ym.atEndOfMonth()
+        val occCount = occs.count { !it.occurrenceDate.isBefore(mStart) && !it.occurrenceDate.isAfter(mEnd) }
+        val taskCount = tasks.count { !it.dueDate.isBefore(mStart) && !it.dueDate.isAfter(mEnd) }
         FullMonthUiState(
             visibleMonth = ym,
             occurrencesByDate = occs.groupBy { it.occurrenceDate },
@@ -203,11 +205,11 @@ private data class FullMonthCellItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullMonthScreen(
+    onOpenDrawer: () -> Unit,
     onOpenEventDetail: (EventOccurrence) -> Unit,
     onOpenEventEditor: (eventId: Long?, initialDate: LocalDate?, initialTime: LocalTime?) -> Unit,
     onOpenTaskEditor: (taskId: Long?, initialDate: LocalDate?) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenSettings: () -> Unit,
     viewModel: FullMonthViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -303,6 +305,19 @@ fun FullMonthScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("drawer_menu_button")
+                    ) {
+                        SaxIcon(
+                            resId = ChronoIcons.Menu,
+                            contentDescription = "Open navigation drawer",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                },
                 title = {
                     Column {
                         Text(
@@ -349,9 +364,6 @@ fun FullMonthScreen(
                     IconButton(onClick = onOpenSearch) {
                         SaxIcon(ChronoIcons.Search, contentDescription = "Search", modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        SaxIcon(ChronoIcons.Settings, contentDescription = "Settings", modifier = Modifier.size(20.dp))
-                    }
                 }
             )
         }
@@ -360,7 +372,8 @@ fun FullMonthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(start = 2.dp, end = 2.dp, bottom = 86.dp),
+                .navigationBarsPadding()
+                .padding(start = 2.dp, end = 2.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             // Sub-dates overlay switcher + Quick Add pill
@@ -467,7 +480,7 @@ fun FullMonthScreen(
 
                     HorizontalPager(
                         state = pagerState,
-                        beyondViewportPageCount = 1,
+                        beyondViewportPageCount = 0,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)

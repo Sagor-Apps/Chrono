@@ -214,7 +214,8 @@ private fun ChronoNavHost(
                     )
                 },
                 onOpenSearch = { navController.navigate(SearchRoute) },
-                onOpenSettings = { navController.navigate(SettingsRoute) }
+                onOpenCategories = { navController.navigate(CategoriesRoute) },
+                onOpenWidgetSettings = { navController.navigate(WidgetSettingsRoute) }
             )
         }
 
