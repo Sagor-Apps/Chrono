@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Chrono</string>
+    <string name="widget_small_month_description">Compact interactive month grid with event dots and quick day jump.</string>
+    <string name="widget_large_month_description">Full month calendar grid with color-coded event and task chips.</string>
+    <string name="widget_schedule_agenda_description">Upcoming schedule and task agenda with Bangla and Hijri today header.</string>
+    <string name="widget_english_month_description">Full-month English calendar grid with event dots and quick add.</string>
+    <string name="widget_bangla_month_description">Full-month Bangla calendar grid in Bangla script and numerals.</string>
+    <string name="widget_hijri_month_description">Full-month Arabic (Hijri) calendar grid in English text and numbers with moon phase.</string>
+    <string name="widget_triple_today_description">Stylish today card showing English, Bangla, and Arabic (Hijri) dates together.</string>
+    <string name="widget_clock_description">Cute live digital clock with moon phase, next event, and English, Bangla, and Hijri dates.</string>
+    <string name="widget_countdown_description">Live countdown widget to your next or chosen upcoming calendar event.</string>
+    <string name="widget_english_today_2x2_description">Minimal 2x2 widget displaying today\'s English date in a large, bold scale.</string>
+    <string name="notification_channel_reminders_name">Event &amp; Task Reminders</string>
+    <string name="notification_channel_reminders_desc">Offline local notifications for upcoming calendar events and tasks.</string>
+</resources>
