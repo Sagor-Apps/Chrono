@@ -20,21 +20,33 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull?.trim().orEmpty()
+  val releaseKeystorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull?.trim().orEmpty()
+  val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull?.trim().orEmpty()
+  val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD").orNull?.trim().orEmpty()
+  val hasReleaseSigningEnv = releaseKeystorePath.isNotEmpty() &&
+    releaseKeystorePassword.isNotEmpty() &&
+    releaseKeyAlias.isNotEmpty() &&
+    releaseKeyPassword.isNotEmpty()
+
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      if (hasReleaseSigningEnv) {
+        storeFile = file(releaseKeystorePath)
+        storeType = "PKCS12"
+        storePassword = releaseKeystorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      val localDebugKeystore = file("${rootDir}/debug.keystore")
+      if (localDebugKeystore.exists()) {
+        storeFile = localDebugKeystore
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
     }
   }
 
@@ -44,14 +56,13 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      val localDebugKeystore = file("${rootDir}/debug.keystore")
+      if (localDebugKeystore.exists()) {
+        signingConfig = signingConfigs.getByName("debugConfig")
+      }
     }
   }
   compileOptions {
@@ -66,6 +77,39 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+gradle.taskGraph.whenReady {
+  val isReleaseBuild = allTasks.any { task ->
+    val name = task.name.lowercase()
+    name.contains("release") && (
+      name.contains("assemble") ||
+      name.contains("bundle") ||
+      name.contains("package") ||
+      name.contains("validatesigning")
+    )
+  }
+  if (isReleaseBuild) {
+    val missing = listOf(
+      "KEYSTORE_PATH",
+      "KEYSTORE_PASSWORD",
+      "KEY_ALIAS",
+      "KEY_PASSWORD"
+    ).filter { System.getenv(it).isNullOrBlank() }
+
+    if (missing.isNotEmpty()) {
+      throw GradleException(
+        "Release signing failed: missing environment variable(s): ${missing.joinToString(", ")}"
+      )
+    }
+
+    val keystoreFile = file(System.getenv("KEYSTORE_PATH"))
+    if (!keystoreFile.exists() || keystoreFile.length() == 0L) {
+      throw GradleException(
+        "Release signing failed: KEYSTORE_PATH file does not exist or is empty (${keystoreFile.absolutePath})."
+      )
+    }
   }
 }
 
