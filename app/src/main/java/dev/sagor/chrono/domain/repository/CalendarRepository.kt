@@ -19,6 +19,7 @@ data class SearchResults(
 interface CalendarRepository {
     val categories: Flow<List<CalendarCategory>>
     val preferences: Flow<UserPreferences>
+    val recentSearches: Flow<List<String>>
 
     fun observeOccurrencesInRange(startDate: LocalDate, endDate: LocalDate): Flow<List<EventOccurrence>>
     fun observeTasksInRange(startDate: LocalDate, endDate: LocalDate): Flow<List<CalendarTask>>
@@ -26,6 +27,9 @@ interface CalendarRepository {
     fun observeEventById(eventId: Long): Flow<CalendarEvent?>
     fun observeTaskById(taskId: Long): Flow<CalendarTask?>
     fun search(query: String): Flow<SearchResults>
+    suspend fun addRecentSearch(query: String)
+    suspend fun removeRecentSearch(query: String)
+    suspend fun clearRecentSearches()
 
     suspend fun getEventById(eventId: Long): CalendarEvent?
     suspend fun getTaskById(taskId: Long): CalendarTask?

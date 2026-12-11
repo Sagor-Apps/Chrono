@@ -251,20 +251,26 @@ private fun ChronoNavHost(
                 },
                 onTaskClick = { task ->
                     navController.navigate(TaskEditorRoute(taskId = task.id))
+                },
+                onCreateEventOnDate = { date ->
+                    navController.navigate(
+                        EventEditorRoute(
+                            eventId = null,
+                            initialDateEpochDay = date.toEpochDay()
+                        )
+                    )
                 }
             )
         }
 
         composable<SettingsRoute> {
-            GlassBackdrop {
-                SettingsScreen(
-                    onBack = { navController.popBackStack() },
-                    onManageCategories = { navController.navigate(CategoriesRoute) },
-                    onOpenWidgetSettings = { navController.navigate(WidgetSettingsRoute) },
-                    showBackButton = true,
-                    showBottomBarPadding = false
-                )
-            }
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onManageCategories = { navController.navigate(CategoriesRoute) },
+                onOpenWidgetSettings = { navController.navigate(WidgetSettingsRoute) },
+                showBackButton = true,
+                showBottomBarPadding = false
+            )
         }
 
         composable<CategoriesRoute> {

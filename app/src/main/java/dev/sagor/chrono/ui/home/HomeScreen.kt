@@ -15,7 +15,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
@@ -40,8 +38,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +74,6 @@ import dev.sagor.chrono.domain.model.EventOccurrence
 import dev.sagor.chrono.ui.components.GlassCard
 import dev.sagor.chrono.ui.home.components.FreeSlotSheet
 import dev.sagor.chrono.ui.home.components.QuickAddBottomSheet
-import dev.sagor.chrono.ui.home.views.AgendaView
 import dev.sagor.chrono.ui.home.views.DayView
 import dev.sagor.chrono.ui.home.views.MonthView
 import dev.sagor.chrono.ui.home.views.WeekView
@@ -149,7 +144,6 @@ fun HomeScreen(
     val headingTitle = remember(uiState.visibleMonth, uiState.viewType) {
         when (uiState.viewType) {
             CalendarViewType.YEAR -> "Yearly"
-            CalendarViewType.AGENDA -> "Agenda"
             else -> uiState.visibleMonth.format(monthOnlyFormatter)
         }
     }
@@ -362,41 +356,54 @@ fun HomeScreen(
                 .padding(innerPadding)
                 .navigationBarsPadding()
         ) {
-            // Segmented View Switcher (Month / Week / Day / Agenda / Year) for English Calendar
+            // Balanced 4-Tab Segmented View Switcher (Month / Week / Day / Year)
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(18.dp),
                 tintColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                alpha = 0.82f
+                alpha = 0.88f
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     CalendarViewType.entries.forEach { mode ->
                         val selected = uiState.viewType == mode
-                        FilterChip(
+                        Surface(
                             selected = selected,
                             onClick = { viewModel.setViewType(mode) },
-                            label = {
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("view_chip_${mode.name.lowercase()}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            ) {
                                 Text(
                                     text = mode.displayName,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            border = null,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.testTag("view_chip_${mode.name.lowercase()}")
-                        )
+                            }
+                        }
                     }
                 }
             }
@@ -457,22 +464,6 @@ fun HomeScreen(
                             onTaskClick = { task -> onOpenTaskEditor(task.id, null) },
                             onTaskToggle = viewModel::toggleTaskCompletion,
                             onCreateEventAtHour = { date, time -> onOpenEventEditor(null, date, time) }
-                        )
-
-                        CalendarViewType.AGENDA -> AgendaView(
-                            selectedDate = uiState.selectedDate,
-                            visibleYear = uiState.visibleMonth.year,
-                            occurrences = uiState.occurrences,
-                            tasks = uiState.tasks,
-                            overdueTasks = uiState.overdueTasks,
-                            secondaryCalendar = uiState.preferences.secondaryCalendar,
-                            hijriOffsetDays = uiState.preferences.hijriOffsetDays,
-                            is24Hour = uiState.preferences.is24HourFormat,
-                            onEventClick = onOpenEventDetail,
-                            onTaskClick = { task -> onOpenTaskEditor(task.id, null) },
-                            onTaskToggle = viewModel::toggleTaskCompletion,
-                            onRescheduleTaskTomorrow = viewModel::rescheduleTaskTomorrow,
-                            onCreateEvent = { onOpenEventEditor(null, uiState.selectedDate, null) }
                         )
 
                         CalendarViewType.YEAR -> YearView(

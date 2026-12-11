@@ -68,6 +68,21 @@ class CalendarRepositoryImpl @Inject constructor(
     override val preferences: Flow<UserPreferences> =
         settingsDataStore.preferencesFlow
 
+    override val recentSearches: Flow<List<String>> =
+        settingsDataStore.recentSearchesFlow
+
+    override suspend fun addRecentSearch(query: String) {
+        settingsDataStore.addRecentSearch(query)
+    }
+
+    override suspend fun removeRecentSearch(query: String) {
+        settingsDataStore.removeRecentSearch(query)
+    }
+
+    override suspend fun clearRecentSearches() {
+        settingsDataStore.clearRecentSearches()
+    }
+
     override fun observeOccurrencesInRange(
         startDate: LocalDate,
         endDate: LocalDate
@@ -151,7 +166,7 @@ class CalendarRepositoryImpl @Inject constructor(
         val trimmed = query.trim()
         val today = LocalDate.now()
         val agendaStart = today
-        val agendaEnd = if (trimmed.isBlank()) today.plusDays(120) else today.plusDays(365)
+        val agendaEnd = if (trimmed.isBlank()) today.plusDays(150) else today.plusDays(365)
 
         val upcomingOccsFlow = observeOccurrencesInRange(agendaStart, agendaEnd)
         val upcomingTasksFlow = observeTasksInRange(agendaStart, agendaEnd)
@@ -161,11 +176,13 @@ class CalendarRepositoryImpl @Inject constructor(
                 upcomingOccsFlow,
                 upcomingTasksFlow
             ) { agendaOccs, agendaTasks ->
+                val limitedOccs = agendaOccs.take(60)
+                val limitedTasks = agendaTasks.take(40)
                 SearchResults(
-                    occurrences = emptyList(),
-                    tasks = emptyList(),
-                    agendaOccurrences = agendaOccs.take(40),
-                    agendaTasks = agendaTasks.take(30)
+                    occurrences = limitedOccs,
+                    tasks = limitedTasks,
+                    agendaOccurrences = limitedOccs,
+                    agendaTasks = limitedTasks
                 )
             }.flowOn(Dispatchers.Default)
         }
@@ -174,10 +191,11 @@ class CalendarRepositoryImpl @Inject constructor(
             eventDao.searchEvents(trimmed),
             taskDao.searchTasks(trimmed),
             categories,
+            preferences,
             upcomingOccsFlow
-        ) { events, tasks, categoryList, upcomingOccs ->
+        ) { events, tasks, categoryList, prefs, upcomingOccs ->
             val catMap = categoryList.associateBy { it.id }
-            val occurrences = events.map { details ->
+            val dbMatchedOccurrences = events.map { details ->
                 val domain = details.toDomain()
                 val cat = catMap[domain.categoryId]
                 val zone = runCatching { java.time.ZoneId.of(domain.zoneId) }
@@ -199,24 +217,43 @@ class CalendarRepositoryImpl @Inject constructor(
                     reminders = domain.reminders
                 )
             }
-            val domainTasks = tasks.map {
-                val cat = catMap[it.categoryId]
-                it.toDomain(cat?.colorArgb ?: 0xFF3949AB)
+            val holidayCategory = catMap[4L]
+            val includeHolidays = prefs.showOfflineHolidays && (holidayCategory?.isVisible ?: true)
+            val matchedHolidays = if (includeHolidays) {
+                holidayAssetLoader.searchHolidays(
+                    query = trimmed,
+                    holidayCategoryColorArgb = holidayCategory?.colorArgb ?: 0xFFFF6B4A
+                )
+            } else {
+                emptyList()
             }
+
             val qLower = trimmed.lowercase()
-            val matchingAgendaOccs = upcomingOccs.filter { occ ->
+            val matchingExpandedUpcoming = upcomingOccs.filter { occ ->
                 occ.title.lowercase().contains(qLower) ||
                     occ.description.lowercase().contains(qLower) ||
                     occ.location.lowercase().contains(qLower) ||
                     occ.categoryName.lowercase().contains(qLower)
             }
-            val matchingAgendaTasks = domainTasks.filter { !it.dueDate.isBefore(today) }
+
+            // Merge & deduplicate occurrences/events sorted ascending by date & time
+            val allMatchedEvents = (matchingExpandedUpcoming + dbMatchedOccurrences + matchedHolidays)
+                .distinctBy { Triple(it.eventId, it.occurrenceDate, it.title) }
+                .sortedWith(compareBy({ it.occurrenceDate }, { !it.isAllDay }, { it.startDateTime }))
+
+            val allMatchedTasks = tasks.map {
+                val cat = catMap[it.categoryId]
+                it.toDomain(cat?.colorArgb ?: 0xFF3949AB)
+            }.sortedWith(compareBy({ it.dueDate }, { it.dueTime ?: java.time.LocalTime.MAX }, { it.id }))
+
+            val upcomingAgendaEvents = allMatchedEvents.filter { !it.occurrenceDate.isBefore(today) }
+            val upcomingAgendaTasks = allMatchedTasks.filter { !it.dueDate.isBefore(today) }
 
             SearchResults(
-                occurrences = occurrences,
-                tasks = domainTasks,
-                agendaOccurrences = matchingAgendaOccs,
-                agendaTasks = matchingAgendaTasks
+                occurrences = allMatchedEvents,
+                tasks = allMatchedTasks,
+                agendaOccurrences = upcomingAgendaEvents,
+                agendaTasks = upcomingAgendaTasks
             )
         }.flowOn(Dispatchers.Default)
     }

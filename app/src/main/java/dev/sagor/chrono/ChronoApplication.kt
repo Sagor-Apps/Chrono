@@ -9,6 +9,10 @@ import androidx.work.Configuration
 import dev.sagor.chrono.notifications.MidnightAlarmReceiver
 import dev.sagor.chrono.notifications.MidnightWidgetWorker
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -16,6 +20,8 @@ class ChronoApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -25,8 +31,10 @@ class ChronoApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         createDefaultNotificationChannel()
-        MidnightAlarmReceiver.scheduleNextMidnight(this)
-        MidnightWidgetWorker.schedulePeriodic(this)
+        appScope.launch {
+            MidnightAlarmReceiver.scheduleNextMidnight(this@ChronoApplication)
+            MidnightWidgetWorker.schedulePeriodic(this@ChronoApplication)
+        }
     }
 
     private fun createDefaultNotificationChannel() {

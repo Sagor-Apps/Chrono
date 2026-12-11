@@ -42,7 +42,6 @@ enum class CalendarViewType(val displayName: String) {
     MONTH("Month"),
     WEEK("Week"),
     DAY("Day"),
-    AGENDA("Agenda"),
     YEAR("Year")
 }
 

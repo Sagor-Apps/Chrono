@@ -36,6 +36,55 @@ class SettingsDataStore @Inject constructor(
         val HIJRI_OFFSET_DAYS = intPreferencesKey("hijri_offset_days")
         val SHOW_OFFLINE_HOLIDAYS = booleanPreferencesKey("show_offline_holidays")
         val NOTIFICATION_SOUND_URI = stringPreferencesKey("notification_sound_uri")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
+    }
+
+    private companion object {
+        const val SEARCH_SEPARATOR = "\u001F"
+        const val MAX_RECENT_SEARCHES = 8
+    }
+
+    val recentSearchesFlow: Flow<List<String>> = context.settingsDataStore.data.map { prefs ->
+        prefs[Keys.RECENT_SEARCHES]
+            ?.split(SEARCH_SEPARATOR)
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+    }
+
+    suspend fun addRecentSearch(query: String) {
+        val cleaned = query.trim()
+        if (cleaned.length < 2) return
+        context.settingsDataStore.edit { prefs ->
+            val existing = prefs[Keys.RECENT_SEARCHES]
+                ?.split(SEARCH_SEPARATOR)
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && !it.equals(cleaned, ignoreCase = true) }
+                .orEmpty()
+            val updated = (listOf(cleaned) + existing).take(MAX_RECENT_SEARCHES)
+            prefs[Keys.RECENT_SEARCHES] = updated.joinToString(SEARCH_SEPARATOR)
+        }
+    }
+
+    suspend fun removeRecentSearch(query: String) {
+        context.settingsDataStore.edit { prefs ->
+            val updated = prefs[Keys.RECENT_SEARCHES]
+                ?.split(SEARCH_SEPARATOR)
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && !it.equals(query.trim(), ignoreCase = true) }
+                .orEmpty()
+            if (updated.isEmpty()) {
+                prefs.remove(Keys.RECENT_SEARCHES)
+            } else {
+                prefs[Keys.RECENT_SEARCHES] = updated.joinToString(SEARCH_SEPARATOR)
+            }
+        }
+    }
+
+    suspend fun clearRecentSearches() {
+        context.settingsDataStore.edit { prefs ->
+            prefs.remove(Keys.RECENT_SEARCHES)
+        }
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.settingsDataStore.data.map { prefs ->

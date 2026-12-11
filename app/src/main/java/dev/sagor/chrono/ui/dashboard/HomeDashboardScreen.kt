@@ -787,71 +787,76 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // 4. Today's Pulse & Task Progress Ring
-            item(key = "today_pulse") {
-                GlassCard(
-                    shape = RoundedCornerShape(24.dp),
-                    tintColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
+            // 4. Today's Overview / Highlight (only shown when at least one event or task exists today)
+            val hasTodayActivity = state.todayOccurrences.isNotEmpty() || state.todayTasks.isNotEmpty()
+            if (hasTodayActivity) {
+                item(key = "today_pulse") {
+                    GlassCard(
+                        shape = RoundedCornerShape(24.dp),
+                        tintColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .testTag("today_overview_card")
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = if (state.nextUpOccurrence != null) "TODAY'S HIGHLIGHT" else "TODAY'S OVERVIEW",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = state.nextUpOccurrence?.title
-                                    ?: "${state.todayOccurrences.size} events • $totalTasks tasks planned",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = state.nextUpOccurrence?.let { occ ->
-                                    if (occ.isAllDay) "All day"
-                                    else "${CalendarMath.formatTime(occ.startDateTime.toLocalTime(), state.preferences.is24HourFormat)} – " +
-                                        CalendarMath.formatTime(occ.endDateTime.toLocalTime(), state.preferences.is24HourFormat)
-                                } ?: if (state.overdueTasks.isNotEmpty()) {
-                                    "${state.overdueTasks.size} overdue task(s) waiting"
-                                } else {
-                                    "Smooth sailing ahead"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (state.nextUpOccurrence != null) "TODAY'S HIGHLIGHT" else "TODAY'S OVERVIEW",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = state.nextUpOccurrence?.title
+                                        ?: "${state.todayOccurrences.size} events • $totalTasks tasks planned",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = state.nextUpOccurrence?.let { occ ->
+                                        if (occ.isAllDay) "All day"
+                                        else "${CalendarMath.formatTime(occ.startDateTime.toLocalTime(), state.preferences.is24HourFormat)} – " +
+                                            CalendarMath.formatTime(occ.endDateTime.toLocalTime(), state.preferences.is24HourFormat)
+                                    } ?: if (state.overdueTasks.isNotEmpty()) {
+                                        "${state.overdueTasks.size} overdue task(s) waiting"
+                                    } else {
+                                        "$completedTasks of $totalTasks task(s) completed"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
 
-                        Box(contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(
-                                progress = { if (totalTasks > 0) taskProgress else 1f },
-                                modifier = Modifier.size(54.dp),
-                                strokeWidth = 5.dp,
-                                color = if (totalTasks > 0) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                            )
-                            Text(
-                                text = if (totalTasks > 0) "$completedTasks/$totalTasks" else "${state.todayOccurrences.size} ev",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(
+                                    progress = { if (totalTasks > 0) taskProgress else 1f },
+                                    modifier = Modifier.size(54.dp),
+                                    strokeWidth = 5.dp,
+                                    color = if (totalTasks > 0) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                )
+                                Text(
+                                    text = if (totalTasks > 0) "$completedTasks/$totalTasks" else "${state.todayOccurrences.size} ev",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }

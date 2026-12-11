@@ -72,4 +72,34 @@ class HolidayAssetLoader @Inject constructor(
             )
         }
     }
+
+    fun searchHolidays(
+        query: String,
+        holidayCategoryColorArgb: Long = 0xFFFF6B4A
+    ): List<EventOccurrence> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val zone = ZoneId.systemDefault()
+        return cachedHolidays.mapNotNull { item ->
+            val matches = item.title.contains(trimmed, ignoreCase = true) ||
+                item.description.contains(trimmed, ignoreCase = true)
+            if (!matches) return@mapNotNull null
+            val date = item.date
+            EventOccurrence(
+                eventId = item.id,
+                title = item.title,
+                description = item.description,
+                location = "",
+                occurrenceDate = date,
+                startDateTime = ZonedDateTime.of(date, LocalTime.MIDNIGHT, zone),
+                endDateTime = ZonedDateTime.of(date, LocalTime.of(23, 59, 59), zone),
+                isAllDay = true,
+                categoryId = 4L,
+                categoryName = "Holiday",
+                categoryColorArgb = holidayCategoryColorArgb,
+                isRecurring = false,
+                isHoliday = true
+            )
+        }
+    }
 }

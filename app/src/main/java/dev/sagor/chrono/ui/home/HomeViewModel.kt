@@ -74,7 +74,7 @@ class HomeViewModel @Inject constructor(
             CalendarViewType.WEEK, CalendarViewType.DAY -> {
                 selected.minusDays(14) to selected.plusDays(14)
             }
-            CalendarViewType.AGENDA, CalendarViewType.YEAR -> {
+            CalendarViewType.YEAR -> {
                 LocalDate.of(month.year, 1, 1) to LocalDate.of(month.year, 12, 31)
             }
         }

@@ -7,7 +7,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,23 +54,84 @@ import dev.sagor.chrono.ui.theme.isDarkBackground
 import dev.sagor.chrono.ui.theme.readableOnSurface
 
 @Composable
+fun rememberHighlightedText(
+    text: String,
+    query: String,
+    highlightTextColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    highlightBackground: Color = MaterialTheme.colorScheme.primaryContainer
+): AnnotatedString {
+    val trimmed = query.trim()
+    return remember(text, trimmed, highlightTextColor, highlightBackground) {
+        if (trimmed.isEmpty()) {
+            AnnotatedString(text)
+        } else {
+            buildAnnotatedString {
+                append(text)
+                val lowerText = text.lowercase()
+                val lowerQuery = trimmed.lowercase()
+                var startIndex = 0
+                while (startIndex < lowerText.length) {
+                    val idx = lowerText.indexOf(lowerQuery, startIndex)
+                    if (idx < 0) break
+                    addStyle(
+                        style = SpanStyle(
+                            color = highlightTextColor,
+                            background = highlightBackground,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        start = idx,
+                        end = idx + lowerQuery.length
+                    )
+                    startIndex = idx + lowerQuery.length
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun EventAgendaCard(
     occurrence: EventOccurrence,
     is24Hour: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlightQuery: String = ""
 ) {
     val isDark = MaterialTheme.colorScheme.background.isDarkBackground()
     val accent = Color(occurrence.categoryColorArgb)
     val readableAccent = accent.readableOnSurface(isDark)
+    val highlightedTitle = rememberHighlightedText(
+        text = occurrence.title,
+        query = highlightQuery
+    )
+    val highlightedLocation = rememberHighlightedText(
+        text = occurrence.location,
+        query = highlightQuery
+    )
+    val trimmedQuery = highlightQuery.trim()
+    val matchedDescription = remember(occurrence.description, trimmedQuery) {
+        if (trimmedQuery.isNotEmpty() &&
+            occurrence.description.isNotBlank() &&
+            occurrence.description.contains(trimmedQuery, ignoreCase = true)
+        ) {
+            occurrence.description
+        } else {
+            ""
+        }
+    }
+    val highlightedDescription = rememberHighlightedText(
+        text = matchedDescription,
+        query = trimmedQuery
+    )
+
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("event_card_${occurrence.eventId}"),
-        shape = RoundedCornerShape(20.dp),
-        tintColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        alpha = 0.84f,
-        elevation = 3.dp,
+        shape = RoundedCornerShape(18.dp),
+        tintColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        alpha = 0.94f,
+        elevation = 2.dp,
         onClick = onClick
     ) {
         Row(
@@ -79,7 +143,7 @@ fun EventAgendaCard(
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(42.dp)
+                    .height(40.dp)
                     .clip(CircleShape)
                     .background(accent)
             )
@@ -90,10 +154,10 @@ fun EventAgendaCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = occurrence.title,
+                        text = highlightedTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -104,20 +168,6 @@ fun EventAgendaCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(14.dp)
                         )
-                    }
-                    if (occurrence.isHoliday) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = accent.copy(alpha = if (isDark) 0.24f else 0.14f)
-                        ) {
-                            Text(
-                                text = "Holiday",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = readableAccent,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -139,7 +189,8 @@ fun EventAgendaCard(
                     if (occurrence.location.isNotBlank()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
                             SaxIcon(
                                 resId = ChronoIcons.Location,
@@ -148,7 +199,7 @@ fun EventAgendaCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = occurrence.location,
+                                text = highlightedLocation,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -157,8 +208,18 @@ fun EventAgendaCard(
                         }
                     }
                 }
+                if (matchedDescription.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = highlightedDescription,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = accent.copy(alpha = if (isDark) 0.24f else 0.14f)
@@ -168,7 +229,7 @@ fun EventAgendaCard(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = readableAccent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }
         }
@@ -182,7 +243,8 @@ fun TaskAgendaCard(
     onToggleComplete: (Boolean) -> Unit,
     onClick: () -> Unit,
     onRescheduleTomorrow: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlightQuery: String = ""
 ) {
     val isDark = MaterialTheme.colorScheme.background.isDarkBackground()
     val accent = Color(task.categoryColorArgb)
@@ -199,27 +261,46 @@ fun TaskAgendaCard(
     )
     val cardAlpha by animateColorAsState(
         targetValue = if (task.isCompleted) {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        } else {
             MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
         },
         label = "task_card_bg"
+    )
+    val highlightedTitle = rememberHighlightedText(
+        text = task.title,
+        query = highlightQuery
+    )
+    val trimmedQuery = highlightQuery.trim()
+    val matchedNotes = remember(task.notes, trimmedQuery) {
+        if (trimmedQuery.isNotEmpty() &&
+            task.notes.isNotBlank() &&
+            task.notes.contains(trimmedQuery, ignoreCase = true)
+        ) {
+            task.notes
+        } else {
+            ""
+        }
+    }
+    val highlightedNotes = rememberHighlightedText(
+        text = matchedNotes,
+        query = trimmedQuery
     )
 
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("task_card_${task.id}"),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         tintColor = cardAlpha,
-        alpha = if (task.isCompleted) 0.65f else 0.82f,
-        elevation = if (task.isCompleted) 1.dp else 3.dp,
+        alpha = if (task.isCompleted) 0.72f else 0.94f,
+        elevation = if (task.isCompleted) 1.dp else 2.dp,
         onClick = onClick
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -247,7 +328,7 @@ fun TaskAgendaCard(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = task.title,
+                    text = highlightedTitle,
                     style = MaterialTheme.typography.titleMedium.copy(
                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     ),
@@ -256,9 +337,10 @@ fun TaskAgendaCard(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(3.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -282,6 +364,16 @@ fun TaskAgendaCard(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                         )
                     }
+                }
+                if (matchedNotes.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = highlightedNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             if (!task.isCompleted && onRescheduleTomorrow != null) {

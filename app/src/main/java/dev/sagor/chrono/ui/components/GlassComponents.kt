@@ -95,26 +95,27 @@ fun GlassCard(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
     val outlineColor = MaterialTheme.colorScheme.outlineVariant
     val borderColor = remember(isDark, outlineColor) {
-        if (isDark) Color.White.copy(alpha = 0.16f) else outlineColor.copy(alpha = 0.65f)
+        if (isDark) Color.White.copy(alpha = 0.11f) else outlineColor.copy(alpha = 0.34f)
     }
     val fillColor = remember(tintColor, alpha) {
         val opaque = if (tintColor.alpha < 0.99f) tintColor.copy(alpha = 1f) else tintColor
         opaque.copy(alpha = alpha.coerceIn(0.6f, 0.98f))
     }
+    val effectiveBorderWidth = if (elevation > 0.dp) 0.5.dp else 0.75.dp
 
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(fillColor)
-            .border(width = 1.dp, color = borderColor, shape = shape)
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(onClick = onClick)
-                } else Modifier
-            )
+    androidx.compose.material3.Surface(
+        modifier = modifier,
+        shape = shape,
+        color = fillColor,
+        tonalElevation = elevation,
+        shadowElevation = if (isDark || elevation <= 0.dp) 0.dp else (elevation * 0.45f),
+        border = androidx.compose.foundation.BorderStroke(effectiveBorderWidth, borderColor)
     ) {
+        val clickableModifier = if (onClick != null) {
+            Modifier.clickable(onClick = onClick)
+        } else Modifier
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(content = content)
+            Column(modifier = clickableModifier, content = content)
         }
     }
 }

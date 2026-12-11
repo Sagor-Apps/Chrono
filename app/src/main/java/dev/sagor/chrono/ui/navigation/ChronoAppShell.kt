@@ -55,6 +55,7 @@ import dev.sagor.chrono.BuildConfig
 import dev.sagor.chrono.R
 import dev.sagor.chrono.domain.calendar.SecondaryCalendarConverter
 import dev.sagor.chrono.domain.model.EventOccurrence
+import dev.sagor.chrono.ui.agenda.AgendaScreen
 import dev.sagor.chrono.ui.cultural.BanglaCalendarScreen
 import dev.sagor.chrono.ui.cultural.HijriCalendarScreen
 import dev.sagor.chrono.ui.dashboard.HomeDashboardScreen
@@ -76,6 +77,7 @@ private object ChronoDestinations {
     const val DASHBOARD = "dashboard"
     const val ENGLISH_CALENDAR = "english_calendar"
     const val FULL_MONTH = "full_month"
+    const val AGENDA = "agenda"
     const val BANGLA_CALENDAR = "bangla_calendar"
     const val HIJRI_CALENDAR = "hijri_calendar"
     const val WORLD_CALENDARS = "world_calendars"
@@ -127,6 +129,10 @@ fun ChronoAppShell(
             }
             "FULL_MONTH" -> {
                 selectedDest = ChronoDestinations.FULL_MONTH
+                onConsumedExternalCalendarTarget()
+            }
+            "AGENDA" -> {
+                selectedDest = ChronoDestinations.AGENDA
                 onConsumedExternalCalendarTarget()
             }
             "BANGLA" -> {
@@ -283,6 +289,13 @@ fun ChronoAppShell(
                         onClick = { navigateTo(ChronoDestinations.FULL_MONTH) }
                     )
                     DrawerEntryItem(
+                        label = "Agenda",
+                        iconRes = ChronoIcons.Document,
+                        selected = selectedDest == ChronoDestinations.AGENDA,
+                        testTag = "drawer_agenda",
+                        onClick = { navigateTo(ChronoDestinations.AGENDA) }
+                    )
+                    DrawerEntryItem(
                         label = "বাংলা Calendar",
                         iconRes = ChronoIcons.Sun,
                         selected = selectedDest == ChronoDestinations.BANGLA_CALENDAR,
@@ -412,6 +425,14 @@ fun ChronoAppShell(
                 )
 
                 ChronoDestinations.FULL_MONTH -> FullMonthScreen(
+                    onOpenDrawer = openDrawer,
+                    onOpenEventDetail = onOpenEventDetail,
+                    onOpenEventEditor = onOpenEventEditor,
+                    onOpenTaskEditor = onOpenTaskEditor,
+                    onOpenSearch = onOpenSearch
+                )
+
+                ChronoDestinations.AGENDA -> AgendaScreen(
                     onOpenDrawer = openDrawer,
                     onOpenEventDetail = onOpenEventDetail,
                     onOpenEventEditor = onOpenEventEditor,

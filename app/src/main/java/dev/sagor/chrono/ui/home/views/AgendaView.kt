@@ -205,28 +205,56 @@ fun AgendaView(
             groupedDates.forEach { (date, pair) ->
                 val (dayEvents, dayTasks) = pair
                 item(key = "header_${date}") {
-                    val label = when (date) {
-                        today -> "Today • ${date.format(dateFormatter)}"
-                        today.plusDays(1) -> "Tomorrow • ${date.format(dateFormatter)}"
-                        today.minusDays(1) -> "Yesterday • ${date.format(dateFormatter)}"
-                        else -> date.format(dateFormatter)
+                    val dayDelta = java.time.temporal.ChronoUnit.DAYS.between(today, date)
+                    val relativeHint = when {
+                        dayDelta == 0L -> "Today"
+                        dayDelta == 1L -> "Tomorrow"
+                        dayDelta == -1L -> "Yesterday"
+                        dayDelta > 1L -> "In $dayDelta days"
+                        else -> "${-dayDelta} days ago"
                     }
+                    val dateTitle = date.format(dateFormatter)
                     val sec = SecondaryCalendarConverter.formatFull(date, secondaryCalendar, hijriOffsetDays)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 2.dp),
+                            .padding(top = 12.dp, bottom = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (date == today) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onBackground
-                            )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = dateTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (date == today) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onBackground
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = when (dayDelta) {
+                                        0L -> MaterialTheme.colorScheme.primaryContainer
+                                        1L -> MaterialTheme.colorScheme.secondaryContainer
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    }
+                                ) {
+                                    Text(
+                                        text = relativeHint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = when (dayDelta) {
+                                            0L -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            1L -> MaterialTheme.colorScheme.onSecondaryContainer
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             if (sec.isNotEmpty()) {
                                 Text(
                                     text = sec,

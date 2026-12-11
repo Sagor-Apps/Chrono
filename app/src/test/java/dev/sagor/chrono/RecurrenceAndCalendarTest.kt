@@ -418,4 +418,10 @@ class RecurrenceAndCalendarTest {
         val iso = dev.sagor.chrono.domain.calendar.WorldCalendarConverter.toIsoWeekSummary(LocalDate.of(2026, 1, 1))
         assertEquals("W01-4 • 2026", iso)
     }
+
+    @Test
+    fun `calendar view types contain month week day and year without agenda tab`() {
+        val views = dev.sagor.chrono.domain.model.CalendarViewType.entries.map { it.name }
+        assertEquals(listOf("MONTH", "WEEK", "DAY", "YEAR"), views)
+    }
 }
