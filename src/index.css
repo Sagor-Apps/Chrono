@@ -1,0 +1,156 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus_jakarta_sans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Bengali", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-primary: var(--c-primary);
+  --color-on-primary: var(--c-on-primary);
+  --color-primary-container: var(--c-primary-container);
+  --color-on-primary-container: var(--c-on-primary-container);
+
+  --color-secondary: var(--c-secondary);
+  --color-on-secondary: var(--c-on-secondary);
+  --color-secondary-container: var(--c-secondary-container);
+  --color-on-secondary-container: var(--c-on-secondary-container);
+
+  --color-tertiary: var(--c-tertiary);
+  --color-on-tertiary: var(--c-on-tertiary);
+  --color-tertiary-container: var(--c-tertiary-container);
+  --color-on-tertiary-container: var(--c-on-tertiary-container);
+
+  --color-bg: var(--c-background);
+  --color-on-bg: var(--c-on-background);
+  --color-surface: var(--c-surface);
+  --color-on-surface: var(--c-on-surface);
+  --color-surface-variant: var(--c-surface-variant);
+  --color-on-surface-variant: var(--c-on-surface-variant);
+
+  --color-surface-lowest: var(--c-surface-lowest);
+  --color-surface-low: var(--c-surface-low);
+  --color-surface-container: var(--c-surface-container);
+  --color-surface-high: var(--c-surface-high);
+  --color-surface-highest: var(--c-surface-highest);
+
+  --color-outline: var(--c-outline);
+  --color-outline-variant: var(--c-outline-variant);
+
+  --color-error: var(--c-error);
+  --color-on-error: var(--c-on-error);
+  --color-error-container: var(--c-error-container);
+  --color-on-error-container: var(--c-on-error-container);
+}
+
+:root {
+  --c-primary: #3949ab;
+  --c-on-primary: #ffffff;
+  --c-primary-container: #dfe2f2;
+  --c-on-primary-container: #19204b;
+  --c-secondary: #ff6b4a;
+  --c-on-secondary: #ffffff;
+  --c-secondary-container: #ffe7e2;
+  --c-on-secondary-container: #702f21;
+  --c-tertiary: #00897b;
+  --c-on-tertiary: #ffffff;
+  --c-tertiary-container: #d6ecea;
+  --c-on-tertiary-container: #003c36;
+  --c-background: #f6f8fc;
+  --c-on-background: #10131c;
+  --c-surface: #ffffff;
+  --c-on-surface: #10131c;
+  --c-surface-variant: #eaeef6;
+  --c-on-surface-variant: #3e4659;
+  --c-surface-lowest: #ffffff;
+  --c-surface-low: #f3f6fb;
+  --c-surface-container: #eceff7;
+  --c-surface-high: #e4e8f2;
+  --c-surface-highest: #dce1ee;
+  --c-outline: #cbd2e0;
+  --c-outline-variant: #dfe4ee;
+  --c-error: #d32f2f;
+  --c-on-error: #ffffff;
+  --c-error-container: #ffdad6;
+  --c-on-error-container: #410002;
+  --c-orb-1: rgba(57, 73, 171, 0.14);
+  --c-orb-2: rgba(255, 107, 74, 0.11);
+  --c-orb-3: rgba(0, 137, 123, 0.09);
+  --c-glass-border: rgba(203, 210, 224, 0.55);
+  color-scheme: light;
+}
+
+.dark {
+  --c-glass-border: rgba(255, 255, 255, 0.11);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  background-color: var(--c-background);
+  color: var(--c-on-background);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.chrono-backdrop {
+  background-color: var(--c-background);
+  background-image:
+    radial-gradient(circle at 14% 10%, var(--c-orb-1) 0%, transparent 45%),
+    radial-gradient(circle at 88% 28%, var(--c-orb-2) 0%, transparent 42%),
+    radial-gradient(circle at 35% 86%, var(--c-orb-3) 0%, transparent 48%);
+  background-attachment: fixed;
+}
+
+.glass-card {
+  border: 1px solid var(--c-glass-border);
+  backdrop-filter: blur(12px);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--c-outline) 60%, transparent);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--c-outline);
+}
+
+/* Print styles for Export Month / Event as PDF */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body,
+  .chrono-backdrop {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
