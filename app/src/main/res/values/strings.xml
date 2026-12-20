@@ -10,6 +10,159 @@
     <string name="widget_clock_description">Cute live digital clock with moon phase, next event, and English, Bangla, and Hijri dates.</string>
     <string name="widget_countdown_description">Live countdown widget to your next or chosen upcoming calendar event.</string>
     <string name="widget_english_today_2x2_description">Minimal 2x2 widget displaying today\'s English date in a large, bold scale.</string>
+
+    <!-- Notifications -->
     <string name="notification_channel_reminders_name">Event &amp; Task Reminders</string>
     <string name="notification_channel_reminders_desc">Offline local notifications for upcoming calendar events and tasks.</string>
+    <string name="notif_default_title">Reminder</string>
+    <string name="notif_task_title_fmt">Task: %1$s</string>
+    <string name="notif_task_priority_fmt">%1$s priority</string>
+    <string name="notif_scheduled_in_chrono">Scheduled in Chrono</string>
+
+    <!-- Common -->
+    <string name="all_day">All day</string>
+    <string name="priority_low">Low</string>
+    <string name="priority_medium">Medium</string>
+    <string name="priority_high">High</string>
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_grant_permission">Grant permission</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_today">Today</string>
+    <string name="action_reset_default">Reset to default</string>
+    <string name="action_back">Back</string>
+    <string name="open_drawer_cd">Open navigation drawer</string>
+
+    <!-- Home / Hub -->
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_night">Good night</string>
+    <string name="week_number_fmt">Wk %1$d</string>
+    <string name="day_of_year_fmt">Day %1$d of %2$d</string>
+    <string name="todays_schedule">Today\'s Schedule</string>
+
+    <!-- Permission Hints -->
+    <string name="reminder_exact_alarm_hint">Allow exact alarms so reminders fire on time.</string>
+    <string name="reminder_notif_denied_hint">Enable notifications so reminders can appear.</string>
+    <string name="exact_alarms_disabled_title">Exact alarms disabled</string>
+    <string name="exact_alarms_disabled_desc">Allow exact alarms for precise offline reminder delivery.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_language">Language</string>
+    <string name="settings_language_label">App language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_language_bn">বাংলা</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_dynamic_color_title">Material You dynamic color</string>
+    <string name="settings_dynamic_color_desc">Use wallpaper palette on Android 12+</string>
+    <string name="settings_accent_palette">Accent Palette</string>
+    <string name="settings_section_home_widgets">Home &amp; Widgets</string>
+    <string name="settings_home_customize_title">Customize Today Hub</string>
+    <string name="settings_home_customize_desc">Reorder or toggle home dashboard cards</string>
+    <string name="settings_widget_studio_title">Customize Widgets &amp; Glass Style</string>
+    <string name="settings_widget_studio_desc">Edit opacity, theme, Bangla/Hijri header, or pin widgets</string>
+    <string name="settings_section_calendar_time">Calendar &amp; Time</string>
+    <string name="settings_24h_title">24-hour time format</string>
+    <string name="settings_24h_desc">Use 14:30 instead of 2:30 PM</string>
+    <string name="settings_week_start">Week starts on</string>
+    <string name="settings_weekend_days">Weekend days</string>
+    <string name="settings_weekend_days_desc">Highlighted across month and week views</string>
+    <string name="settings_secondary_calendar">Secondary calendar (offline)</string>
+    <string name="settings_hijri_offset">Hijri adjustment (Bangladesh moon sighting)</string>
+    <string name="settings_manage_categories_title">Manage calendars &amp; categories</string>
+    <string name="settings_manage_categories_desc">Add custom color-coded calendars or toggle visibility</string>
+    <string name="settings_section_holidays">Holidays &amp; Days</string>
+    <string name="settings_holidays_public_title">Public holidays</string>
+    <string name="settings_holidays_public_desc">Official Bangladesh general, executive &amp; regional holidays</string>
+    <string name="settings_holidays_national_title">National &amp; religious observances</string>
+    <string name="settings_holidays_national_desc">Cultural, heritage &amp; observance days (non-off days)</string>
+    <string name="settings_holidays_international_title">International days</string>
+    <string name="settings_holidays_international_desc">Global awareness days (non-off days)</string>
+    <string name="settings_section_reminders">Reminders &amp; Alarms</string>
+    <string name="settings_default_reminder">Default reminder</string>
+    <string name="settings_notification_sound">Notification sound</string>
+    <string name="settings_sound_default">System default</string>
+    <string name="settings_sound_custom">Custom ringtone selected</string>
+    <string name="settings_section_backup">Offline Backup &amp; PDF</string>
+    <string name="settings_backup_desc">Export or restore all events, recurring rules, reminders, tasks, holiday adjustments, and categories locally as JSON, .ics, or printable PDF.</string>
+    <string name="settings_export_json">Export JSON</string>
+    <string name="settings_import_json">Import JSON</string>
+    <string name="settings_export_ics">Export .ics</string>
+    <string name="settings_import_ics">Import .ics</string>
+    <string name="settings_export_pdf">Export This Month as PDF</string>
+    <string name="settings_version_footer_fmt">Chrono v%1$s • 100%% Offline</string>
+
+    <!-- Backup & Restore Messages -->
+    <string name="restore_confirm_title">Restore backup?</string>
+    <string name="restore_confirm_message">This will replace all current events, tasks, categories, and holiday adjustments with the backup data. Continue?</string>
+    <string name="backup_exported">Backup exported successfully</string>
+    <string name="backup_export_failed">Failed to export backup</string>
+    <string name="backup_read_failed">Could not read backup file</string>
+    <string name="backup_imported_fmt">Imported %1$d items successfully</string>
+    <string name="backup_import_failed_fmt">Import failed: %1$s</string>
+    <string name="ics_exported">Exported .ics calendar successfully</string>
+    <string name="ics_export_failed">Failed to export .ics file</string>
+    <string name="ics_read_failed">Could not read .ics file</string>
+    <string name="ics_imported_result_fmt">%1$d added, %2$d already existed</string>
+    <string name="ics_import_failed_fmt">ICS import failed: %1$s</string>
+    <string name="pdf_exported">Exported monthly schedule PDF</string>
+    <string name="pdf_export_failed">Failed to export PDF</string>
+
+    <!-- Categories -->
+    <string name="categories_title">Calendars &amp; Categories</string>
+    <string name="category_default_label">Default calendar</string>
+    <string name="category_custom_label">Custom calendar</string>
+    <string name="category_new_title">New Calendar</string>
+    <string name="category_name_hint">Calendar name</string>
+    <string name="category_create">Create</string>
+
+    <!-- Holidays & Moon -->
+    <string name="holidays_moon_title">Holidays &amp; Moon</string>
+    <string name="tab_lunar">Lunar Calendar</string>
+    <string name="tab_holidays">Holidays</string>
+    <string name="moon_white_day">White Day (Ayyam al-Bid)</string>
+    <string name="filter_all">All</string>
+    <string name="filter_public">Public</string>
+    <string name="filter_national">National</string>
+    <string name="filter_international">International</string>
+    <string name="holidays_year_header_fmt">%1$s Holidays &amp; Days (%2$s)</string>
+    <string name="holidays_no_official_banner">No official Bangladesh gazette list bundled for %1$s yet. Public holiday dates shown are tentative estimates and may shift.</string>
+    <string name="holidays_footnote">Based on the official gazette; moon-sighting dates may change.</string>
+    <string name="holidays_load_error">Could not load holiday data</string>
+    <string name="holidays_empty_fmt">No entries match this filter for %1$s.</string>
+    <string name="badge_tentative">Tentative</string>
+    <string name="badge_overridden">Adjusted</string>
+    <string name="badge_public_general">General</string>
+    <string name="badge_public_executive">Executive</string>
+    <string name="badge_public_regional">Regional</string>
+    <string name="badge_national">National</string>
+    <string name="badge_international">International</string>
+    <string name="badge_today">Today</string>
+    <string name="badge_tomorrow">Tomorrow</string>
+    <string name="badge_in_days_fmt">In %1$sd</string>
+    <string name="badge_passed">Passed</string>
+    <string name="override_dialog_title">Adjust date after moon sighting</string>
+    <string name="override_dialog_reset">Reset to default</string>
+    <string name="tap_to_adjust_date">Tap to adjust date</string>
+
+    <!-- Plurals -->
+    <plurals name="events_count">
+        <item quantity="one">%d event</item>
+        <item quantity="other">%d events</item>
+    </plurals>
+    <plurals name="tasks_count">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+    <plurals name="scheduled_count">
+        <item quantity="one">%d scheduled</item>
+        <item quantity="other">%d scheduled</item>
+    </plurals>
 </resources>

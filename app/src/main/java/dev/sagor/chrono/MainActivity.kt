@@ -2,10 +2,14 @@ package dev.sagor.chrono
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import androidx.compose.ui.platform.LocalConfiguration
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,7 +54,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var repository: CalendarRepository
@@ -94,10 +98,34 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            val config = LocalConfiguration.current
+            val systemLocale = config.locales[0] ?: java.util.Locale.getDefault()
+            val isBangla = LocalizedFormat.isBangla(prefs.appLanguage, systemLocale)
+
+            LaunchedEffect(prefs.appLanguage) {
+                val targetTag = prefs.appLanguage.tag
+                val currentTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+                val matches = if (targetTag.isEmpty()) {
+                    currentTags.isEmpty()
+                } else {
+                    currentTags.equals(targetTag, ignoreCase = true) ||
+                        currentTags.startsWith("$targetTag-", ignoreCase = true)
+                }
+                if (!matches) {
+                    val locales = if (targetTag.isEmpty()) {
+                        LocaleListCompat.getEmptyLocaleList()
+                    } else {
+                        LocaleListCompat.forLanguageTags(targetTag)
+                    }
+                    AppCompatDelegate.setApplicationLocales(locales)
+                }
+            }
+
             ChronoTheme(
                 themeMode = prefs.themeMode,
                 accentPreset = prefs.accentPreset,
-                useDynamicColor = prefs.useDynamicColor
+                useDynamicColor = prefs.useDynamicColor,
+                isBangla = isBangla
             ) {
                 GlassBackdrop {
                     ChronoNavHost(

@@ -1,29 +1,35 @@
 package dev.sagor.chrono.data.repository
 
 import androidx.room.withTransaction
-import dev.sagor.chrono.data.assets.HolidayAssetLoader
-import dev.sagor.chrono.data.assets.OfficialHolidaysRepository
+import dev.sagor.chrono.data.assets.HolidayRepository
 import dev.sagor.chrono.data.backup.CategoryBackup
 import dev.sagor.chrono.data.backup.ChronoBackupPayload
 import dev.sagor.chrono.data.backup.EventBackup
+import dev.sagor.chrono.data.backup.HolidayOverrideBackup
 import dev.sagor.chrono.data.backup.IcsConverter
+import dev.sagor.chrono.data.backup.IcsImportResult
 import dev.sagor.chrono.data.backup.PdfCalendarExporter
 import dev.sagor.chrono.data.backup.RecurrenceRuleBackup
 import dev.sagor.chrono.data.backup.TaskBackup
 import dev.sagor.chrono.data.local.ChronoDatabase
 import dev.sagor.chrono.data.local.dao.CategoryDao
 import dev.sagor.chrono.data.local.dao.EventDao
+import dev.sagor.chrono.data.local.dao.HolidayOverrideDao
 import dev.sagor.chrono.data.local.dao.RecurrenceRuleDao
 import dev.sagor.chrono.data.local.dao.ReminderDao
 import dev.sagor.chrono.data.local.dao.TaskDao
 import dev.sagor.chrono.data.local.entity.CalendarCategoryEntity
 import dev.sagor.chrono.data.local.entity.EventEntity
+import dev.sagor.chrono.data.local.entity.HolidayOverrideEntity
 import dev.sagor.chrono.data.local.entity.RecurrenceRuleEntity
 import dev.sagor.chrono.data.local.entity.ReminderEntity
 import dev.sagor.chrono.data.local.entity.TaskEntity
 import dev.sagor.chrono.data.local.toDomain
 import dev.sagor.chrono.data.local.toEntity
 import dev.sagor.chrono.data.preferences.SettingsDataStore
+import dev.sagor.chrono.domain.format.LocalizedFormat
+import dev.sagor.chrono.domain.holiday.HolidayOverrideRecord
+import dev.sagor.chrono.domain.holiday.HolidayRuleEngine
 import dev.sagor.chrono.domain.holiday.ResolvedHoliday
 import dev.sagor.chrono.domain.model.CalendarCategory
 import dev.sagor.chrono.domain.model.CalendarEvent
@@ -39,6 +45,7 @@ import dev.sagor.chrono.notifications.ReminderScheduler
 import dev.sagor.chrono.widget.WidgetUpdateCoordinator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -47,6 +54,7 @@ import kotlinx.serialization.json.Json
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,9 +66,9 @@ class CalendarRepositoryImpl @Inject constructor(
     private val recurrenceRuleDao: RecurrenceRuleDao,
     private val reminderDao: ReminderDao,
     private val taskDao: TaskDao,
+    private val holidayOverrideDao: HolidayOverrideDao,
     private val settingsDataStore: SettingsDataStore,
-    private val holidayAssetLoader: HolidayAssetLoader,
-    private val officialHolidaysRepository: OfficialHolidaysRepository,
+    private val holidayRepository: HolidayRepository,
     private val reminderScheduler: ReminderScheduler,
     private val widgetUpdateCoordinator: WidgetUpdateCoordinator,
     private val json: Json
@@ -77,6 +85,12 @@ class CalendarRepositoryImpl @Inject constructor(
 
     override val recentSearches: Flow<List<String>> =
         settingsDataStore.recentSearchesFlow
+
+    override val holidayOverrides: Flow<List<HolidayOverrideRecord>> =
+        holidayRepository.overridesFlow
+
+    override val holidayLoadError: StateFlow<String?> =
+        holidayRepository.loadError
 
     override suspend fun addRecentSearch(query: String) {
         settingsDataStore.addRecentSearch(query)
@@ -97,8 +111,9 @@ class CalendarRepositoryImpl @Inject constructor(
         return combine(
             eventDao.observeEventsForRange(startDate.toEpochDay(), endDate.toEpochDay()),
             categories,
-            preferences
-        ) { eventsWithDetails, categoryList, prefs ->
+            preferences,
+            holidayOverrides
+        ) { eventsWithDetails, categoryList, prefs, overrides ->
             val catMap = categoryList.associateBy { it.id }
             val domainEvents = eventsWithDetails.map { it.toDomain() }
             val expanded = RecurrenceExpander.expandEvents(
@@ -107,13 +122,19 @@ class CalendarRepositoryImpl @Inject constructor(
                 rangeStart = startDate,
                 rangeEnd = endDate
             )
+            val isBangla = LocalizedFormat.isBangla(prefs.appLanguage)
             val holidayCategory = catMap[4L]
-            val includeHolidays = prefs.showOfflineHolidays && (holidayCategory?.isVisible ?: true)
-            val holidays = if (includeHolidays) {
-                holidayAssetLoader.getHolidaysInRange(
+            val holidayVisible = holidayCategory?.isVisible ?: true
+            val holidays = if (holidayVisible && (prefs.showPublicHolidays || prefs.showNationalObservances || prefs.showInternationalDays)) {
+                holidayRepository.getHolidaysInRange(
                     startDate = startDate,
                     endDate = endDate,
-                    holidayCategoryColorArgb = holidayCategory?.colorArgb ?: 0xFFFF6B4A
+                    overrides = overrides,
+                    hijriOffsetDays = prefs.hijriOffsetDays,
+                    showPublicHolidays = prefs.showPublicHolidays,
+                    showNationalObservances = prefs.showNationalObservances,
+                    showInternationalDays = prefs.showInternationalDays,
+                    isBangla = isBangla
                 )
             } else {
                 emptyList()
@@ -175,12 +196,40 @@ class CalendarRepositoryImpl @Inject constructor(
         hijriOffsetDays: Int,
         includeObservances: Boolean
     ): List<ResolvedHoliday> {
-        return officialHolidaysRepository.getUpcomingHolidays(
+        return holidayRepository.getUpcomingHolidays(
             fromDate = fromDate,
             limit = limit,
             hijriOffsetDays = hijriOffsetDays,
             includeObservances = includeObservances
         )
+    }
+
+    override fun resolveHolidaysForYear(
+        year: Int,
+        overrides: List<HolidayOverrideRecord>,
+        hijriOffsetDays: Int,
+        showPublicHolidays: Boolean,
+        showNationalObservances: Boolean,
+        showInternationalDays: Boolean
+    ): HolidayRuleEngine.YearResolution {
+        return holidayRepository.resolveYear(
+            year = year,
+            overrides = overrides,
+            hijriOffsetDays = hijriOffsetDays,
+            showPublicHolidays = showPublicHolidays,
+            showNationalObservances = showNationalObservances,
+            showInternationalDays = showInternationalDays
+        )
+    }
+
+    override suspend fun saveHolidayOverride(holidayKey: String, year: Int, newDate: LocalDate) {
+        holidayRepository.saveOverride(holidayKey, year, newDate)
+        widgetUpdateCoordinator.notifyDataChanged()
+    }
+
+    override suspend fun resetHolidayOverride(holidayKey: String, year: Int) {
+        holidayRepository.resetOverride(holidayKey, year)
+        widgetUpdateCoordinator.notifyDataChanged()
     }
 
     override fun observeEventById(eventId: Long): Flow<CalendarEvent?> {
@@ -227,9 +276,12 @@ class CalendarRepositoryImpl @Inject constructor(
             taskDao.searchTasks(trimmed),
             categories,
             preferences,
-            upcomingOccsFlow
-        ) { events, tasks, categoryList, prefs, upcomingOccs ->
+            holidayOverrides
+        ) { events, tasks, categoryList, prefs, overrides ->
             val catMap = categoryList.associateBy { it.id }
+            val isBangla = LocalizedFormat.isBangla(prefs.appLanguage)
+            val locale = if (isBangla) Locale("bn") else Locale.ENGLISH
+
             val dbMatchedOccurrences = events.map { details ->
                 val domain = details.toDomain()
                 val cat = catMap[domain.categoryId]
@@ -245,7 +297,7 @@ class CalendarRepositoryImpl @Inject constructor(
                     endDateTime = java.time.ZonedDateTime.of(domain.endDate, domain.endTime, zone),
                     isAllDay = domain.isAllDay,
                     categoryId = domain.categoryId,
-                    categoryName = cat?.name ?: "Personal",
+                    categoryName = cat?.let { LocalizedFormat.displayCategoryName(it, locale) } ?: "Personal",
                     categoryColorArgb = cat?.colorArgb ?: 0xFF3949AB,
                     isRecurring = domain.recurrenceRule != null &&
                         domain.recurrenceRule.frequency != RecurrenceFrequency.NONE,
@@ -253,26 +305,22 @@ class CalendarRepositoryImpl @Inject constructor(
                 )
             }
             val holidayCategory = catMap[4L]
-            val includeHolidays = prefs.showOfflineHolidays && (holidayCategory?.isVisible ?: true)
-            val matchedHolidays = if (includeHolidays) {
-                holidayAssetLoader.searchHolidays(
+            val holidayVisible = holidayCategory?.isVisible ?: true
+            val matchedHolidays = if (holidayVisible && (prefs.showPublicHolidays || prefs.showNationalObservances || prefs.showInternationalDays)) {
+                holidayRepository.searchHolidays(
                     query = trimmed,
-                    holidayCategoryColorArgb = holidayCategory?.colorArgb ?: 0xFFFF6B4A
+                    overrides = overrides,
+                    hijriOffsetDays = prefs.hijriOffsetDays,
+                    showPublicHolidays = prefs.showPublicHolidays,
+                    showNationalObservances = prefs.showNationalObservances,
+                    showInternationalDays = prefs.showInternationalDays,
+                    isBangla = isBangla
                 )
             } else {
                 emptyList()
             }
 
-            val qLower = trimmed.lowercase()
-            val matchingExpandedUpcoming = upcomingOccs.filter { occ ->
-                occ.title.lowercase().contains(qLower) ||
-                    occ.description.lowercase().contains(qLower) ||
-                    occ.location.lowercase().contains(qLower) ||
-                    occ.categoryName.lowercase().contains(qLower)
-            }
-
-            // Merge & deduplicate occurrences/events sorted ascending by date & time
-            val allMatchedEvents = (matchingExpandedUpcoming + dbMatchedOccurrences + matchedHolidays)
+            val allMatchedEvents = (dbMatchedOccurrences + matchedHolidays)
                 .distinctBy { Triple(it.eventId, it.occurrenceDate, it.title) }
                 .sortedWith(compareBy({ it.occurrenceDate }, { !it.isAllDay }, { it.startDateTime }))
 
@@ -483,21 +531,35 @@ class CalendarRepositoryImpl @Inject constructor(
                 reminderMinutesBefore = t.reminderMinutesBefore
             )
         }
+        val overrides = holidayOverrideDao.getAllOnce().map { o ->
+            HolidayOverrideBackup(
+                holidayKey = o.holidayKey,
+                year = o.year,
+                overrideEpochDay = o.overrideEpochDay,
+                isHidden = o.isHidden
+            )
+        }
         val payload = ChronoBackupPayload(
+            version = 1,
             categories = categories,
             events = events,
-            tasks = tasks
+            tasks = tasks,
+            holidayOverrides = overrides
         )
         return json.encodeToString(ChronoBackupPayload.serializer(), payload)
     }
 
     override suspend fun importFromJson(jsonString: String): Result<Int> = runCatching {
         val payload = json.decodeFromString(ChronoBackupPayload.serializer(), jsonString)
+        // Cancel every previously registered alarm BEFORE clearing the DB so deleted items never fire
+        reminderScheduler.cancelAllRegistered()
+
         var importedCount = 0
         database.withTransaction {
             taskDao.clearAll()
             eventDao.clearAll()
             categoryDao.clearAll()
+            holidayOverrideDao.clearAll()
 
             val categoriesToInsert = if (payload.categories.isEmpty()) {
                 listOf(
@@ -545,7 +607,7 @@ class CalendarRepositoryImpl @Inject constructor(
                                 eventId = newEventId,
                                 frequency = rule.frequency,
                                 interval = rule.interval,
-                                daysOfWeek = rule.daysOfWeek.map(DayOfWeek::of).toSet(),
+                                daysOfWeek = rule.daysOfWeek.mapNotNull { runCatching { DayOfWeek.of(it) }.getOrNull() }.toSet(),
                                 endType = rule.endType,
                                 count = rule.count,
                                 untilEpochDay = rule.untilEpochDay,
@@ -580,7 +642,21 @@ class CalendarRepositoryImpl @Inject constructor(
                 )
                 importedCount++
             }
+
+            if (payload.holidayOverrides.isNotEmpty()) {
+                holidayOverrideDao.insertAll(
+                    payload.holidayOverrides.map { o ->
+                        HolidayOverrideEntity(
+                            holidayKey = o.holidayKey,
+                            year = o.year,
+                            overrideEpochDay = o.overrideEpochDay,
+                            isHidden = o.isHidden
+                        )
+                    }
+                )
+            }
         }
+        holidayRepository.invalidateCache()
         rescheduleAllReminders()
         widgetUpdateCoordinator.notifyDataChanged()
         importedCount
@@ -595,16 +671,43 @@ class CalendarRepositoryImpl @Inject constructor(
         return IcsConverter.exportEvents(events)
     }
 
-    override suspend fun importFromIcs(icsContent: String): Result<Int> = runCatching {
+    override suspend fun importFromIcs(icsContent: String): Result<IcsImportResult> = runCatching {
         val defaultReminder = preferences.first().defaultReminderMinutes
         val parsed = IcsConverter.parseEvents(icsContent, defaultReminder)
         if (parsed.isEmpty()) error("No valid VEVENT entries found in .ics file")
-        val existing = eventDao.getAllEventsOnce().map { it.toDomain() }
-        val uniqueToInsert = IcsConverter.dedupeAgainstExisting(parsed, existing)
-        for (ev in uniqueToInsert) {
-            saveEvent(ev)
+
+        val result = database.withTransaction {
+            val existing = eventDao.getAllEventsOnce().map { it.toDomain() }
+            val uniqueToInsert = IcsConverter.dedupeAgainstExisting(parsed, existing)
+            val now = System.currentTimeMillis()
+            for (ev in uniqueToInsert) {
+                val hasRec = ev.recurrenceRule != null &&
+                    ev.recurrenceRule.frequency != RecurrenceFrequency.NONE
+                val newEventId = eventDao.insertEvent(
+                    ev.copy(id = 0L, updatedAtMillis = now).toEntity().copy(hasRecurrence = hasRec)
+                )
+                val rule = ev.recurrenceRule
+                if (rule != null && rule.frequency != RecurrenceFrequency.NONE) {
+                    recurrenceRuleDao.insert(rule.copy(id = 0L).toEntity(newEventId))
+                }
+                if (ev.reminders.isNotEmpty()) {
+                    reminderDao.insertAll(
+                        ev.reminders.map { rem ->
+                            ReminderEntity(eventId = newEventId, minutesBefore = rem.minutesBefore)
+                        }
+                    )
+                }
+            }
+            IcsImportResult(
+                imported = uniqueToInsert.size,
+                skipped = (parsed.size - uniqueToInsert.size).coerceAtLeast(0)
+            )
         }
-        uniqueToInsert.size
+        if (result.imported > 0) {
+            rescheduleAllReminders()
+            widgetUpdateCoordinator.notifyDataChanged()
+        }
+        result
     }
 
     override suspend fun exportMonthToPdf(yearMonth: YearMonth): ByteArray {

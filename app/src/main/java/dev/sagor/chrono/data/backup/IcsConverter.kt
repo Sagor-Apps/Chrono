@@ -11,6 +11,11 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
+data class IcsImportResult(
+    val imported: Int,
+    val skipped: Int
+)
+
 /**
  * 100% offline RFC 5545 iCalendar (.ics) exporter and parser.
  */
@@ -100,12 +105,13 @@ object IcsConverter {
                     rruleRaw = null
                 }
                 trimmed.equals("END:VEVENT", ignoreCase = true) -> {
-                    if (inEvent && summary.isNotBlank() && dtStartRaw != null) {
+                    val startRaw = dtStartRaw
+                    if (inEvent && summary.isNotBlank() && startRaw != null) {
                         buildEvent(
                             title = summary,
                             description = description,
                             location = location,
-                            dtStartRaw = dtStartRaw!!,
+                            dtStartRaw = startRaw,
                             dtEndRaw = dtEndRaw,
                             rruleRaw = rruleRaw,
                             defaultReminderMinutes = defaultReminderMinutes
@@ -225,11 +231,9 @@ object IcsConverter {
      */
     fun eventDedupeKey(event: CalendarEvent): String {
         val titleKey = event.title.trim().lowercase()
-        val timeKey = if (event.isAllDay) "ALLDAY" else "${event.startTime}-${event.endTime}"
-        val rruleKey = event.recurrenceRule?.let {
-            "${it.frequency.name}:${it.interval}:${it.count ?: ""}"
-        } ?: "NONE"
-        return "$titleKey|${event.startDate}|${event.endDate}|$timeKey|$rruleKey"
+        val startTimeKey = if (event.isAllDay) "ALLDAY" else event.startTime.toString()
+        val endTimeKey = if (event.isAllDay) "ALLDAY" else event.endTime.toString()
+        return "$titleKey|${event.startDate}|$startTimeKey|${event.endDate}|$endTimeKey"
     }
 
     /**

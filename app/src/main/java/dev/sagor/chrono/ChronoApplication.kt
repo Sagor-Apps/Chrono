@@ -4,11 +4,13 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import dagger.hilt.android.HiltAndroidApp
+import dev.sagor.chrono.domain.repository.CalendarRepository
 import dev.sagor.chrono.notifications.MidnightAlarmReceiver
 import dev.sagor.chrono.notifications.MidnightWidgetWorker
-import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +23,10 @@ class ChronoApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Inject
+    lateinit var repository: CalendarRepository
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -34,6 +39,11 @@ class ChronoApplication : Application(), Configuration.Provider {
         appScope.launch {
             MidnightAlarmReceiver.scheduleNextMidnight(this@ChronoApplication)
             MidnightWidgetWorker.schedulePeriodic(this@ChronoApplication)
+            runCatching {
+                repository.rescheduleAllReminders()
+            }.onFailure { err ->
+                Log.w("ChronoApplication", "Failed to reschedule reminders on app start", err)
+            }
         }
     }
 

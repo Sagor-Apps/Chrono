@@ -24,6 +24,12 @@ enum class ThemeMode(val displayName: String) {
     AMOLED("AMOLED Black")
 }
 
+enum class AppLanguage(val tag: String, val displayName: String) {
+    SYSTEM("", "System default"),
+    BANGLA("bn", "বাংলা"),
+    ENGLISH("en", "English")
+}
+
 enum class AccentPreset(val displayName: String, val primaryArgb: Long, val secondaryArgb: Long) {
     CORAL_INDIGO("Indigo & Coral", 0xFF3949AB, 0xFFFF6B4A),
     SAGE_EMERALD("Forest Sage", 0xFF1B7A5E, 0xFF4CA88B),
@@ -125,6 +131,10 @@ data class EventOccurrence(
     val categoryColorArgb: Long,
     val isRecurring: Boolean,
     val isHoliday: Boolean = false,
+    val holidayType: dev.sagor.chrono.domain.holiday.HolidayType? = null,
+    val isTentativeHoliday: Boolean = false,
+    val holidayRegionNote: String? = null,
+    val holidayKey: String? = null,
     val reminders: List<Reminder> = emptyList()
 )
 
@@ -153,6 +163,11 @@ data class UserPreferences(
     val secondaryCalendar: SecondaryCalendarType = SecondaryCalendarType.NONE,
     val hijriOffsetDays: Int = 0,
     val showOfflineHolidays: Boolean = true,
+    val showPublicHolidays: Boolean = true,
+    val showNationalObservances: Boolean = true,
+    val showInternationalDays: Boolean = true,
+    val weekendDays: Set<DayOfWeek> = setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY),
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val notificationSoundUri: String? = null
 )
 

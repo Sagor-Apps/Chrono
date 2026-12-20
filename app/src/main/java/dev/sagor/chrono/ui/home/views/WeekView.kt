@@ -49,6 +49,7 @@ import dev.sagor.chrono.ui.components.GlassCard
 import dev.sagor.chrono.ui.theme.CalendarDayNumberStyle
 import dev.sagor.chrono.ui.theme.isDarkBackground
 import dev.sagor.chrono.ui.theme.readableOnSurface
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -63,6 +64,7 @@ fun WeekView(
     occurrences: List<EventOccurrence>,
     tasks: List<CalendarTask>,
     weekStartDay: WeekStartDay,
+    weekendDays: Set<DayOfWeek> = setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY),
     is24Hour: Boolean,
     onDateSelected: (LocalDate) -> Unit,
     onEventClick: (EventOccurrence) -> Unit,
@@ -112,11 +114,18 @@ fun WeekView(
                     weekDays.forEach { day ->
                         val isToday = day == today
                         val isSelected = day == selectedDate
+                        val isWeekend = day.dayOfWeek in weekendDays
                         val primary = MaterialTheme.colorScheme.primary
+                        val secondary = MaterialTheme.colorScheme.secondary
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
+                                .then(
+                                    if (isWeekend && !isToday && !isSelected) {
+                                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.45f))
+                                    } else Modifier
+                                )
                                 .clickable { onDateSelected(day) }
                                 .padding(vertical = 4.dp)
                                 .testTag("week_header_day_${day}"),
@@ -125,7 +134,11 @@ fun WeekView(
                             Text(
                                 text = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isToday) primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = when {
+                                    isToday -> primary
+                                    isWeekend -> secondary.copy(alpha = 0.9f)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Box(
@@ -267,10 +280,18 @@ fun WeekView(
 
                         Row(modifier = Modifier.fillMaxSize()) {
                             weekDays.forEach { day ->
+                                val isWeekend = day.dayOfWeek in weekendDays
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
+                                        .then(
+                                            if (isWeekend) {
+                                                Modifier.background(
+                                                    MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.35f)
+                                                )
+                                            } else Modifier
+                                        )
                                         .border(
                                             width = 0.5.dp,
                                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)

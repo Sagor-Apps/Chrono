@@ -78,6 +78,7 @@ fun MonthView(
     occurrences: List<EventOccurrence>,
     tasks: List<CalendarTask>,
     weekStartDay: WeekStartDay,
+    weekendDays: Set<DayOfWeek> = setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY),
     secondaryCalendar: SecondaryCalendarType,
     hijriOffsetDays: Int = 0,
     is24Hour: Boolean,
@@ -148,7 +149,7 @@ fun MonthView(
                 shape = RoundedCornerShape(26.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    WeekdayHeaderRow(weekStartDay = weekStartDay)
+                    WeekdayHeaderRow(weekStartDay = weekStartDay, weekendDays = weekendDays)
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalPager(
                         state = pagerState,
@@ -162,6 +163,7 @@ fun MonthView(
                             occurrencesByDate = occurrencesByDate,
                             tasksByDate = tasksByDate,
                             weekStartDay = weekStartDay,
+                            weekendDays = weekendDays,
                             secondaryCalendar = secondaryCalendar,
                             hijriOffsetDays = hijriOffsetDays,
                             onDateSelected = onDateSelected,
@@ -197,7 +199,7 @@ fun MonthView(
                 shape = RoundedCornerShape(26.dp)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
-                    WeekdayHeaderRow(weekStartDay = weekStartDay)
+                    WeekdayHeaderRow(weekStartDay = weekStartDay, weekendDays = weekendDays)
                     Spacer(modifier = Modifier.height(6.dp))
                     HorizontalPager(
                         state = pagerState,
@@ -214,6 +216,7 @@ fun MonthView(
                             occurrencesByDate = occurrencesByDate,
                             tasksByDate = tasksByDate,
                             weekStartDay = weekStartDay,
+                            weekendDays = weekendDays,
                             secondaryCalendar = secondaryCalendar,
                             hijriOffsetDays = hijriOffsetDays,
                             onDateSelected = onDateSelected,
@@ -246,11 +249,14 @@ fun MonthView(
 }
 
 @Composable
-private fun WeekdayHeaderRow(weekStartDay: WeekStartDay) {
+private fun WeekdayHeaderRow(
+    weekStartDay: WeekStartDay,
+    weekendDays: Set<DayOfWeek>
+) {
     val days = remember(weekStartDay) { CalendarMath.orderedDaysOfWeek(weekStartDay) }
     Row(modifier = Modifier.fillMaxWidth()) {
         days.forEach { dow ->
-            val isWeekend = dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY
+            val isWeekend = dow in weekendDays
             Text(
                 text = dow.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(),
                 style = MaterialTheme.typography.labelSmall,
@@ -271,6 +277,7 @@ private fun MonthGridPage(
     occurrencesByDate: Map<LocalDate, List<EventOccurrence>>,
     tasksByDate: Map<LocalDate, List<CalendarTask>>,
     weekStartDay: WeekStartDay,
+    weekendDays: Set<DayOfWeek>,
     secondaryCalendar: SecondaryCalendarType,
     hijriOffsetDays: Int,
     onDateSelected: (LocalDate) -> Unit,
@@ -307,6 +314,7 @@ private fun MonthGridPage(
                         isSelected = isSelected,
                         occurrences = dayOccurrences,
                         tasks = dayTasks,
+                        isWeekend = date.dayOfWeek in weekendDays,
                         secondaryCalendar = secondaryCalendar,
                         hijriOffsetDays = hijriOffsetDays,
                         onClick = { onDateSelected(date) },
@@ -330,13 +338,13 @@ private fun MonthDayCell(
     isSelected: Boolean,
     occurrences: List<EventOccurrence>,
     tasks: List<CalendarTask>,
+    isWeekend: Boolean,
     secondaryCalendar: SecondaryCalendarType,
     hijriOffsetDays: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isWeekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
 

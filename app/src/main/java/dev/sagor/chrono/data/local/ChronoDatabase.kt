@@ -7,11 +7,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.sagor.chrono.data.local.dao.CategoryDao
 import dev.sagor.chrono.data.local.dao.EventDao
+import dev.sagor.chrono.data.local.dao.HolidayOverrideDao
 import dev.sagor.chrono.data.local.dao.RecurrenceRuleDao
 import dev.sagor.chrono.data.local.dao.ReminderDao
 import dev.sagor.chrono.data.local.dao.TaskDao
 import dev.sagor.chrono.data.local.entity.CalendarCategoryEntity
 import dev.sagor.chrono.data.local.entity.EventEntity
+import dev.sagor.chrono.data.local.entity.HolidayOverrideEntity
 import dev.sagor.chrono.data.local.entity.RecurrenceRuleEntity
 import dev.sagor.chrono.data.local.entity.ReminderEntity
 import dev.sagor.chrono.data.local.entity.TaskEntity
@@ -22,10 +24,11 @@ import dev.sagor.chrono.data.local.entity.TaskEntity
         EventEntity::class,
         RecurrenceRuleEntity::class,
         ReminderEntity::class,
-        TaskEntity::class
+        TaskEntity::class,
+        HolidayOverrideEntity::class
     ],
-    version = 3,
-    exportSchema = false
+    version = 4,
+    exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class ChronoDatabase : RoomDatabase() {
@@ -34,6 +37,7 @@ abstract class ChronoDatabase : RoomDatabase() {
     abstract fun recurrenceRuleDao(): RecurrenceRuleDao
     abstract fun reminderDao(): ReminderDao
     abstract fun taskDao(): TaskDao
+    abstract fun holidayOverrideDao(): HolidayOverrideDao
 
     companion object {
         const val DATABASE_NAME = "chrono_calendar.db"
@@ -62,6 +66,22 @@ abstract class ChronoDatabase : RoomDatabase() {
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS `notes`")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `holiday_overrides` (
+                        `holidayKey` TEXT NOT NULL,
+                        `year` INTEGER NOT NULL,
+                        `overrideEpochDay` INTEGER,
+                        `isHidden` INTEGER NOT NULL,
+                        PRIMARY KEY(`holidayKey`, `year`)
+                    )
+                    """.trimIndent()
+                )
             }
         }
 

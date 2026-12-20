@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,17 +19,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -41,24 +42,33 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.os.LocaleListCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.chrono.BuildConfig
+import dev.sagor.chrono.R
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.AccentPreset
+import dev.sagor.chrono.domain.model.AppLanguage
 import dev.sagor.chrono.domain.model.SecondaryCalendarType
 import dev.sagor.chrono.domain.model.ThemeMode
 import dev.sagor.chrono.domain.model.WeekStartDay
@@ -68,8 +78,10 @@ import dev.sagor.chrono.ui.theme.SaxIcon
 import dev.sagor.chrono.ui.theme.contrastingForeground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -85,11 +97,29 @@ fun SettingsScreen(
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val locale = remember(config, prefs.appLanguage) {
+        val sysLocale = config.locales[0] ?: Locale.getDefault()
+        if (LocalizedFormat.isBangla(prefs.appLanguage, sysLocale)) Locale("bn") else Locale.ENGLISH
+    }
     val snackbarHostState = remember { SnackbarHostState() }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.statusMessages.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val formattedArgs = msg.args.map { arg ->
+                when (arg) {
+                    is Int -> LocalizedFormat.number(arg, locale)
+                    is Long -> LocalizedFormat.number(arg, locale)
+                    else -> arg
+                }
+            }.toTypedArray()
+            val text = if (formattedArgs.isEmpty()) {
+                context.getString(msg.resId)
+            } else {
+                context.getString(msg.resId, *formattedArgs)
+            }
+            snackbarHostState.showSnackbar(text)
         }
     }
 
@@ -114,13 +144,7 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            viewModel.importBackup {
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    }.getOrNull()
-                }
-            }
+            pendingRestoreUri = uri
         }
     }
 
@@ -201,14 +225,14 @@ fun SettingsScreen(
                             onClick = onOpenDrawer,
                             modifier = Modifier.testTag("drawer_menu_button")
                         ) {
-                            SaxIcon(ChronoIcons.Menu, contentDescription = "Open navigation drawer", modifier = Modifier.size(22.dp))
+                            SaxIcon(ChronoIcons.Menu, contentDescription = stringResource(R.string.open_drawer_cd), modifier = Modifier.size(22.dp))
                         }
                         showBackButton -> IconButton(onClick = onBack) {
-                            SaxIcon(ChronoIcons.ArrowBack, contentDescription = "Back")
+                            SaxIcon(ChronoIcons.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
                     }
                 },
-                title = { Text("Settings", fontWeight = FontWeight.Bold) }
+                title = { Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold) }
             )
         }
     ) { innerPadding ->
@@ -225,9 +249,39 @@ fun SettingsScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Language Section
+            SettingsSectionCard(title = stringResource(R.string.settings_section_language), iconRes = ChronoIcons.Calendar) {
+                Text(stringResource(R.string.settings_language_label), style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
+                        AppLanguage.BANGLA to stringResource(R.string.settings_language_bn),
+                        AppLanguage.ENGLISH to stringResource(R.string.settings_language_en)
+                    ).forEach { (lang, label) ->
+                        FilterChip(
+                            selected = prefs.appLanguage == lang,
+                            onClick = {
+                                viewModel.setAppLanguage(lang)
+                                val locales = if (lang.tag.isEmpty()) {
+                                    LocaleListCompat.getEmptyLocaleList()
+                                } else {
+                                    LocaleListCompat.forLanguageTags(lang.tag)
+                                }
+                                AppCompatDelegate.setApplicationLocales(locales)
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("lang_chip_${lang.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
             // Appearance Section
-            SettingsSectionCard(title = "Appearance", iconRes = ChronoIcons.Palette) {
-                Text("Theme", style = MaterialTheme.typography.labelLarge)
+            SettingsSectionCard(title = stringResource(R.string.settings_section_appearance), iconRes = ChronoIcons.Palette) {
+                Text(stringResource(R.string.settings_theme_label), style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -249,8 +303,12 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Material You dynamic color", style = MaterialTheme.typography.bodyLarge)
-                            Text("Use wallpaper palette on Android 12+", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.settings_dynamic_color_title), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                stringResource(R.string.settings_dynamic_color_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Switch(
                             checked = prefs.useDynamicColor,
@@ -259,7 +317,7 @@ fun SettingsScreen(
                     }
                 }
 
-                Text("Accent Palette", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.settings_accent_palette), style = MaterialTheme.typography.labelLarge)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -295,7 +353,7 @@ fun SettingsScreen(
             }
 
             // Home Screen Widgets & Hub Section
-            SettingsSectionCard(title = "Home & Widgets", iconRes = ChronoIcons.Widget) {
+            SettingsSectionCard(title = stringResource(R.string.settings_section_home_widgets), iconRes = ChronoIcons.Widget) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -307,9 +365,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("হোম সাজান (Customize Today Hub)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.settings_home_customize_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(
-                            "কার্ডগুলো চালু/বন্ধ ও ক্রম পরিবর্তন করুন",
+                            stringResource(R.string.settings_home_customize_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -328,9 +386,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Customize Widgets & Glass Style", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.settings_widget_studio_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(
-                            "Edit opacity, theme, Bangla/Hijri header, or pin widgets",
+                            stringResource(R.string.settings_widget_studio_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -340,15 +398,15 @@ fun SettingsScreen(
             }
 
             // Calendar Preferences Section
-            SettingsSectionCard(title = "Calendar & Time", iconRes = ChronoIcons.Calendar) {
+            SettingsSectionCard(title = stringResource(R.string.settings_section_calendar_time), iconRes = ChronoIcons.Calendar) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("24-hour time format", style = MaterialTheme.typography.bodyLarge)
-                        Text("Use 14:30 instead of 2:30 PM", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_24h_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.settings_24h_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
                         checked = prefs.is24HourFormat,
@@ -359,20 +417,53 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                Text("Week starts on", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.settings_week_start), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WeekStartDay.entries.forEach { day ->
                         FilterChip(
                             selected = prefs.weekStartDay == day,
                             onClick = { viewModel.setWeekStartDay(day) },
-                            label = { Text(day.displayName) }
+                            label = { Text(LocalizedFormat.weekdayName(day.toJavaDayOfWeek(), locale)) }
                         )
                     }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                Text("Secondary calendar (offline)", style = MaterialTheme.typography.labelLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.settings_weekend_days), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        stringResource(R.string.settings_weekend_days_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val orderedWeekendChoices = listOf(
+                            DayOfWeek.FRIDAY,
+                            DayOfWeek.SATURDAY,
+                            DayOfWeek.SUNDAY,
+                            DayOfWeek.MONDAY,
+                            DayOfWeek.TUESDAY,
+                            DayOfWeek.WEDNESDAY,
+                            DayOfWeek.THURSDAY
+                        )
+                        orderedWeekendChoices.forEach { dow ->
+                            FilterChip(
+                                selected = dow in prefs.weekendDays,
+                                onClick = { viewModel.toggleWeekendDay(dow) },
+                                label = { Text(LocalizedFormat.weekdayName(dow, locale, short = true)) },
+                                modifier = Modifier.testTag("weekend_chip_${dow.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Text(stringResource(R.string.settings_secondary_calendar), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryCalendarType.entries.forEach { type ->
                         FilterChip(
@@ -385,32 +476,15 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                Text("Hijri adjustment (Bangladesh moon sighting)", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.settings_hijri_offset), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(-2 to "-2d", -1 to "-1d", 0 to "Standard (0)", 1 to "+1d", 2 to "+2d").forEach { (off, label) ->
+                    listOf(-2 to "-2d", -1 to "-1d", 0 to "0", 1 to "+1d", 2 to "+2d").forEach { (off, label) ->
                         FilterChip(
                             selected = prefs.hijriOffsetDays == off,
                             onClick = { viewModel.setHijriOffsetDays(off) },
-                            label = { Text(label) }
+                            label = { Text(LocalizedFormat.digits(label, locale)) }
                         )
                     }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Offline public holidays", style = MaterialTheme.typography.bodyLarge)
-                        Text("Display bundled holiday dataset", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = prefs.showOfflineHolidays,
-                        onCheckedChange = viewModel::setShowOfflineHolidays
-                    )
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -425,16 +499,87 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Manage calendars & categories", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text("Add custom color-coded calendars or toggle visibility", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_manage_categories_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(
+                            stringResource(R.string.settings_manage_categories_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     SaxIcon(ChronoIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
 
+            // Holidays & Days (3 independent toggles)
+            SettingsSectionCard(title = stringResource(R.string.settings_section_holidays), iconRes = ChronoIcons.Moon) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_holidays_public_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.settings_holidays_public_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = prefs.showPublicHolidays,
+                        onCheckedChange = viewModel::setShowPublicHolidays,
+                        modifier = Modifier.testTag("toggle_public_holidays")
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_holidays_national_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.settings_holidays_national_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = prefs.showNationalObservances,
+                        onCheckedChange = viewModel::setShowNationalObservances,
+                        modifier = Modifier.testTag("toggle_national_observances")
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_holidays_international_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.settings_holidays_international_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = prefs.showInternationalDays,
+                        onCheckedChange = viewModel::setShowInternationalDays,
+                        modifier = Modifier.testTag("toggle_international_days")
+                    )
+                }
+            }
+
             // Notifications & Reminders Section
-            SettingsSectionCard(title = "Reminders & Alarms", iconRes = ChronoIcons.Notification) {
-                Text("Default reminder", style = MaterialTheme.typography.labelLarge)
+            SettingsSectionCard(title = stringResource(R.string.settings_section_reminders), iconRes = ChronoIcons.Notification) {
+                Text(stringResource(R.string.settings_default_reminder), style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -458,7 +603,7 @@ fun SettingsScreen(
                             val currentUri = prefs.notificationSoundUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
                             val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
                                 putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Reminder Sound")
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.settings_notification_sound))
                                 putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
                             }
                             ringtoneLauncher.launch(intent)
@@ -471,9 +616,10 @@ fun SettingsScreen(
                         SaxIcon(ChronoIcons.Music, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Notification sound", style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.settings_notification_sound), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = if (prefs.notificationSoundUri == null) "System default" else "Custom ringtone selected",
+                                text = if (prefs.notificationSoundUri == null) stringResource(R.string.settings_sound_default)
+                                else stringResource(R.string.settings_sound_custom),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -496,12 +642,12 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Exact alarms disabled",
+                                    stringResource(R.string.exact_alarms_disabled_title),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                                 Text(
-                                    "Allow exact alarms for precise offline reminder delivery.",
+                                    stringResource(R.string.exact_alarms_disabled_desc),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                 )
@@ -515,7 +661,7 @@ fun SettingsScreen(
                                     context.startActivity(intent)
                                 }
                             ) {
-                                Text("Allow")
+                                Text(stringResource(R.string.action_allow))
                             }
                         }
                     }
@@ -523,9 +669,9 @@ fun SettingsScreen(
             }
 
             // Local JSON, ICS & PDF Backup & Portability Section
-            SettingsSectionCard(title = "Offline Backup & PDF", iconRes = ChronoIcons.Document) {
+            SettingsSectionCard(title = stringResource(R.string.settings_section_backup), iconRes = ChronoIcons.Document) {
                 Text(
-                    text = "Export or restore all events, recurring rules, reminders, tasks, and categories locally as JSON, .ics, or printable PDF.",
+                    text = stringResource(R.string.settings_backup_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -544,7 +690,7 @@ fun SettingsScreen(
                     ) {
                         SaxIcon(ChronoIcons.Export, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Export JSON")
+                        Text(stringResource(R.string.settings_export_json))
                     }
                     OutlinedButton(
                         onClick = {
@@ -556,7 +702,7 @@ fun SettingsScreen(
                     ) {
                         SaxIcon(ChronoIcons.Import, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Import JSON")
+                        Text(stringResource(R.string.settings_import_json))
                     }
                 }
                 Row(
@@ -574,7 +720,7 @@ fun SettingsScreen(
                     ) {
                         SaxIcon(ChronoIcons.Export, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Export .ics")
+                        Text(stringResource(R.string.settings_export_ics))
                     }
                     OutlinedButton(
                         onClick = {
@@ -586,7 +732,7 @@ fun SettingsScreen(
                     ) {
                         SaxIcon(ChronoIcons.Import, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Import .ics")
+                        Text(stringResource(R.string.settings_import_ics))
                     }
                 }
                 OutlinedButton(
@@ -600,12 +746,15 @@ fun SettingsScreen(
                 ) {
                     SaxIcon(ChronoIcons.Pdf, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Export This Month as PDF")
+                    Text(stringResource(R.string.settings_export_pdf))
                 }
             }
 
             Text(
-                text = "Chrono v${BuildConfig.VERSION_NAME} • 100% Offline",
+                text = stringResource(
+                    R.string.settings_version_footer_fmt,
+                    LocalizedFormat.digits(BuildConfig.VERSION_NAME, locale)
+                ),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -613,6 +762,36 @@ fun SettingsScreen(
                     .padding(top = 4.dp, bottom = 8.dp)
             )
         }
+    }
+
+    pendingRestoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreUri = null },
+            title = { Text(stringResource(R.string.restore_confirm_title)) },
+            text = { Text(stringResource(R.string.restore_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRestoreUri = null
+                        viewModel.importBackup {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                                }.getOrNull()
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("confirm_restore_button")
+                ) {
+                    Text(stringResource(R.string.action_restore), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreUri = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 

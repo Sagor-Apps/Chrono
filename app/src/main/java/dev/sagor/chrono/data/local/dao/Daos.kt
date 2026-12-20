@@ -9,6 +9,7 @@ import androidx.room.Update
 import dev.sagor.chrono.data.local.entity.CalendarCategoryEntity
 import dev.sagor.chrono.data.local.entity.EventEntity
 import dev.sagor.chrono.data.local.entity.EventWithDetails
+import dev.sagor.chrono.data.local.entity.HolidayOverrideEntity
 import dev.sagor.chrono.data.local.entity.RecurrenceRuleEntity
 import dev.sagor.chrono.data.local.entity.ReminderEntity
 import dev.sagor.chrono.data.local.entity.TaskEntity
@@ -186,5 +187,29 @@ interface TaskDao {
     suspend fun deleteTaskById(taskId: Long)
 
     @Query("DELETE FROM tasks")
+    suspend fun clearAll()
+}
+
+@Dao
+interface HolidayOverrideDao {
+    @Query("SELECT * FROM holiday_overrides")
+    fun observeAll(): Flow<List<HolidayOverrideEntity>>
+
+    @Query("SELECT * FROM holiday_overrides")
+    suspend fun getAllOnce(): List<HolidayOverrideEntity>
+
+    @Query("SELECT * FROM holiday_overrides WHERE year = :year")
+    suspend fun getForYearOnce(year: Int): List<HolidayOverrideEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(override: HolidayOverrideEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(overrides: List<HolidayOverrideEntity>)
+
+    @Query("DELETE FROM holiday_overrides WHERE holidayKey = :holidayKey AND year = :year")
+    suspend fun delete(holidayKey: String, year: Int)
+
+    @Query("DELETE FROM holiday_overrides")
     suspend fun clearAll()
 }

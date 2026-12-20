@@ -9,7 +9,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import dev.sagor.chrono.data.assets.HolidayAssetLoader
+import dev.sagor.chrono.data.assets.HolidayRepository
 import dev.sagor.chrono.data.local.dao.CategoryDao
 import dev.sagor.chrono.data.local.dao.EventDao
 import dev.sagor.chrono.data.local.dao.TaskDao
@@ -254,7 +254,7 @@ interface WidgetEntryPoint {
     fun categoryDao(): CategoryDao
     fun settingsDataStore(): SettingsDataStore
     fun widgetPreferencesStore(): WidgetPreferencesStore
-    fun holidayAssetLoader(): HolidayAssetLoader
+    fun holidayRepository(): HolidayRepository
 }
 
 object WidgetDataProvider {
@@ -300,11 +300,19 @@ object WidgetDataProvider {
         )
 
         val holidayCat = catMap[4L]
-        val holidays = if (prefs.showOfflineHolidays && (holidayCat?.isVisible ?: true)) {
-            entryPoint.holidayAssetLoader().getHolidaysInRange(
+        val holidayVisible = holidayCat?.isVisible ?: true
+        val holidays = if (holidayVisible && (prefs.showPublicHolidays || prefs.showNationalObservances || prefs.showInternationalDays)) {
+            val overrides = entryPoint.holidayRepository().getAllOverridesOnce()
+            val isBangla = dev.sagor.chrono.domain.format.LocalizedFormat.isBangla(prefs.appLanguage)
+            entryPoint.holidayRepository().getHolidaysInRange(
                 startDate = queryStart,
                 endDate = queryEnd,
-                holidayCategoryColorArgb = holidayCat?.colorArgb ?: 0xFFFF6B4A
+                overrides = overrides,
+                hijriOffsetDays = prefs.hijriOffsetDays,
+                showPublicHolidays = prefs.showPublicHolidays,
+                showNationalObservances = prefs.showNationalObservances,
+                showInternationalDays = prefs.showInternationalDays,
+                isBangla = isBangla
             )
         } else {
             emptyList()

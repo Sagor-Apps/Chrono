@@ -39,11 +39,31 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
+import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
+import dev.sagor.chrono.R
+import dev.sagor.chrono.domain.format.LocalizedFormat
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +93,15 @@ fun TaskEditorScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val exactAlarmHint = stringResource(R.string.reminder_exact_alarm_hint)
+    val notifDeniedHint = stringResource(R.string.reminder_notif_denied_hint)
+    val grantLabel = stringResource(R.string.action_grant_permission)
+
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -83,6 +112,7 @@ fun TaskEditorScreen(
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -99,12 +129,51 @@ fun TaskEditorScreen(
                         }
                     }
                     Button(
-                        onClick = { viewModel.saveTask(onBack) },
+                        onClick = {
+                            val hasReminder = state.reminderMinutesBefore != null
+                            val missingNotif = hasReminder &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) != PackageManager.PERMISSION_GRANTED
+                            val missingExact = hasReminder &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                !(context.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
+                                    .canScheduleExactAlarms()
+                            viewModel.saveTask {
+                                if (!missingNotif && !missingExact) {
+                                    onBack()
+                                } else {
+                                    scope.launch {
+                                        val msg = if (missingNotif) notifDeniedHint else exactAlarmHint
+                                        val res = snackbarHostState.showSnackbar(
+                                            message = msg,
+                                            actionLabel = grantLabel,
+                                            duration = SnackbarDuration.Long
+                                        )
+                                        if (res == SnackbarResult.ActionPerformed) {
+                                            val settingsIntent = if (missingNotif) {
+                                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                }
+                                            } else {
+                                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                                    data = Uri.parse("package:${context.packageName}")
+                                                }
+                                            }
+                                            runCatching { context.startActivity(settingsIntent) }
+                                        }
+                                        onBack()
+                                    }
+                                }
+                            }
+                        },
                         modifier = Modifier
                             .padding(end = 10.dp)
                             .testTag("save_task_button")
                     ) {
-                        Text("Save")
+                        Text(stringResource(R.string.action_save))
                     }
                 }
             )
@@ -234,7 +303,7 @@ fun TaskEditorScreen(
                                         .background(Color(cat.colorArgb))
                                 )
                             },
-                            label = { Text(cat.name) }
+                            label = { Text(LocalizedFormat.displayCategoryName(cat, locale)) }
                         )
                     }
                 }

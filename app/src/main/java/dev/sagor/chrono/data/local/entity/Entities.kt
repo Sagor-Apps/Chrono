@@ -143,3 +143,15 @@ data class EventWithDetails(
     val reminders: List<ReminderEntity>
 )
 
+@Entity(
+    tableName = "holiday_overrides",
+    primaryKeys = ["holidayKey", "year"]
+)
+data class HolidayOverrideEntity(
+    val holidayKey: String,
+    val year: Int,
+    val overrideEpochDay: Long? = null,
+    val isHidden: Boolean = false
+)
+
+

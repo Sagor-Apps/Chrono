@@ -10,14 +10,23 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
+/**
+ * Structured alarm payload passed through PendingIntent extras so notification text
+ * can be localized dynamically at fire time inside ReminderReceiver.
+ */
 data class PlannedAlarm(
     val requestCode: Int,
     val triggerAtMillis: Long,
     val itemType: String,
     val itemId: Long,
     val title: String,
-    val subtitle: String,
-    val occurrenceEpochDay: Long
+    val isAllDay: Boolean,
+    val startHour: Int,
+    val startMinute: Int,
+    val location: String,
+    val priorityName: String,
+    val occurrenceEpochDay: Long,
+    val slot: Int
 )
 
 /**
@@ -34,11 +43,20 @@ object ReminderPlanner {
     const val TYPE_TASK = "task"
 
     fun buildRequestCode(type: String, id: Long, epochDay: Long, slot: Int): Int {
-        var hash = type.hashCode()
-        hash = 31 * hash + id.hashCode()
-        hash = 31 * hash + epochDay.hashCode()
+        var hash = 17
+        hash = 31 * hash + type.hashCode()
+        hash = 31 * hash + (id xor (id ushr 32)).toInt()
+        hash = 31 * hash + (epochDay xor (epochDay ushr 32)).toInt()
         hash = 31 * hash + slot
         return hash
+    }
+
+    /**
+     * Stable notification ID derived from (type, id, epochDay, slot) so distinct
+     * occurrences or reminder slots never overwrite each other.
+     */
+    fun buildNotificationId(type: String, id: Long, epochDay: Long, slot: Int): Int {
+        return buildRequestCode(type, id, epochDay, slot) and 0x7FFFFFFF
     }
 
     fun planEventAlarms(
@@ -52,7 +70,10 @@ object ReminderPlanner {
         val isRecurring = event.recurrenceRule != null &&
             event.recurrenceRule.frequency != RecurrenceFrequency.NONE
         val rangeEnd = today.plusDays(WINDOW_DAYS)
-        val effectiveEnd = if (isRecurring) rangeEnd else minOf(rangeEnd, maxOf(event.startDate.plusDays(1), today.plusDays(WINDOW_DAYS)))
+        val effectiveEnd = if (isRecurring) rangeEnd else minOf(
+            rangeEnd,
+            maxOf(event.startDate.plusDays(1), today.plusDays(WINDOW_DAYS))
+        )
 
         val occurrences = RecurrenceExpander.expandSingleEvent(
             event = event,
@@ -62,6 +83,10 @@ object ReminderPlanner {
             rangeEnd = effectiveEnd,
             displayZone = zoneId
         )
+
+        val maxTriggerMillis = Instant.ofEpochMilli(nowMillis)
+            .plusSeconds(WINDOW_DAYS * 86_400L)
+            .toEpochMilli()
 
         val result = ArrayList<PlannedAlarm>()
         for (occ in occurrences) {
@@ -76,15 +101,9 @@ object ReminderPlanner {
                     .toInstant()
                     .toEpochMilli()
                 if (triggerMillis <= nowMillis) continue
-                if (triggerMillis > Instant.ofEpochMilli(nowMillis).plusSeconds(WINDOW_DAYS * 86_400L).toEpochMilli() && isRecurring) {
-                    continue
-                }
+                if (triggerMillis > maxTriggerMillis) continue
+                val startTime = occ.startDateTime.toLocalTime()
                 val requestCode = buildRequestCode(TYPE_EVENT, event.id, occ.occurrenceDate.toEpochDay(), idx)
-                val subtitle = buildString {
-                    if (occ.isAllDay) append("All day")
-                    else append(occ.startDateTime.toLocalTime().toString().take(5))
-                    if (event.location.isNotBlank()) append(" • ${event.location}")
-                }
                 result.add(
                     PlannedAlarm(
                         requestCode = requestCode,
@@ -92,8 +111,13 @@ object ReminderPlanner {
                         itemType = TYPE_EVENT,
                         itemId = event.id,
                         title = event.title,
-                        subtitle = subtitle,
-                        occurrenceEpochDay = occ.occurrenceDate.toEpochDay()
+                        isAllDay = occ.isAllDay,
+                        startHour = startTime.hour,
+                        startMinute = startTime.minute,
+                        location = event.location,
+                        priorityName = "",
+                        occurrenceEpochDay = occ.occurrenceDate.toEpochDay(),
+                        slot = idx
                     )
                 )
             }
@@ -124,9 +148,14 @@ object ReminderPlanner {
             triggerAtMillis = triggerMillis,
             itemType = TYPE_TASK,
             itemId = task.id,
-            title = "Task: ${task.title}",
-            subtitle = "Priority: ${task.priority.displayName}",
-            occurrenceEpochDay = task.dueDate.toEpochDay()
+            title = task.title,
+            isAllDay = task.dueTime == null,
+            startHour = anchorTime.hour,
+            startMinute = anchorTime.minute,
+            location = "",
+            priorityName = task.priority.name,
+            occurrenceEpochDay = task.dueDate.toEpochDay(),
+            slot = 0
         )
     }
 

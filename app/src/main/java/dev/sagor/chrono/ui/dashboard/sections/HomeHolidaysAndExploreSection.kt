@@ -105,7 +105,7 @@ fun HomeUpcomingHolidaysSection(
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = holiday.titleBn.ifBlank { holiday.title },
+                                text = holiday.titleBn.ifBlank { holiday.titleEn },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -121,7 +121,7 @@ fun HomeUpcomingHolidaysSection(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (holiday.isTentative) {
+                                if (holiday.tentative) {
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
                                         color = MaterialTheme.colorScheme.secondaryContainer
@@ -135,7 +135,7 @@ fun HomeUpcomingHolidaysSection(
                                         )
                                     }
                                 }
-                                holiday.region?.let { reg ->
+                                holiday.regionNote?.let { reg ->
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
                                         color = MaterialTheme.colorScheme.tertiaryContainer

@@ -10,166 +10,199 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Pure-Kotlin Bangladesh & global holiday rule engine.
- * Precedence: OVERRIDE > OFFICIAL > RULE.
- * If an anchor holiday in a group (e.g., Eid-ul-Fitr / Eid-ul-Azha) is overridden,
- * every other holiday sharing the same groupId shifts by the same day delta.
- * Years without an official gazette file mark public holidays (GENERAL/EXECUTIVE) as tentative.
+ *
+ * Strict precedence:
+ *   1. User override (Room holiday_overrides)
+ *   2. Official yearly gazette file (bd_official_<year>.json)
+ *   3. Rule engine (rules.json)
+ *
+ * Rules:
+ * - For years WITH an official file: public holidays (isOffDay == true) come ONLY from that file.
+ * - For years WITHOUT an official file: public holidays come from rules and ALL are marked tentative = true.
+ * - National/religious observances and international days ALWAYS come from rules.json.
+ * - Overriding a group anchor (offset == 0, e.g. Eid-ul-Fitr, Eid-ul-Azha, Durga Puja Bijoya Dashami)
+ *   shifts every sibling sharing the same group by the same day delta.
  */
 object HolidayRuleEngine {
 
-    val defaultBangladeshRules: List<HolidayRule> = listOf(
-        HolidayRule.FixedGregorian("bd_language_day", "Shaheed Day & Int'l Mother Language Day", "শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস", 2, 21, HolidayCategory.GENERAL),
-        HolidayRule.FixedGregorian("bd_independence_day", "Independence and National Day", "স্বাধীনতা ও জাতীয় দিবস", 3, 26, HolidayCategory.GENERAL),
-        HolidayRule.BanglaSolarDate("bd_pohela_boishakh", "Pahela Baishakh (Bangla New Year)", "পহেলা বৈশাখ (বাংলা নববর্ষ)", 1, 1, HolidayCategory.GENERAL),
-        HolidayRule.FixedGregorian("bd_may_day", "May Day", "মে দিবস", 5, 1, HolidayCategory.GENERAL),
-        HolidayRule.FixedGregorian("bd_july_uprising", "July Mass Uprising Day", "জুলাই গণঅভ্যুত্থান দিবস", 8, 5, HolidayCategory.GENERAL),
-        HolidayRule.FixedGregorian("bd_revolution_day", "National Revolution & Solidarity Day", "জাতীয় বিপ্লব ও সংহতি দিবস", 11, 7, HolidayCategory.GENERAL),
-        HolidayRule.FixedGregorian("bd_victory_day", "Victory Day", "বিজয় দিবস", 12, 16, HolidayCategory.GENERAL),
-        HolidayRule.FixedGregorian("bd_christmas", "Christmas Day", "বড়দিন", 12, 25, HolidayCategory.GENERAL),
-
-        // Lunar / Hijri rules (anchor + sibling days in Eid groups)
-        HolidayRule.HijriDateRule("bd_shab_e_barat", "Shab-e-Barat", "শবে বরাত", 8, 15, category = HolidayCategory.EXECUTIVE),
-        HolidayRule.HijriDateRule("bd_shab_e_qadr", "Shab-e-Qadr", "শবে কদর", 9, 27, category = HolidayCategory.EXECUTIVE),
-        HolidayRule.HijriDateRule("bd_eid_fitr_pre2", "Eid-ul-Fitr (Holiday)", "ঈদুল ফিতর (ছাড়)", 10, 1, dayOffsetFromBase = -2, category = HolidayCategory.EXECUTIVE, groupId = "eid_fitr"),
-        HolidayRule.HijriDateRule("bd_eid_fitr_pre1", "Eid-ul-Fitr (Eve)", "ঈদুল ফিতর (পূর্বদিন)", 10, 1, dayOffsetFromBase = -1, category = HolidayCategory.EXECUTIVE, groupId = "eid_fitr"),
-        HolidayRule.HijriDateRule("bd_eid_fitr_day", "Eid-ul-Fitr", "ঈদুল ফিতর", 10, 1, category = HolidayCategory.GENERAL, groupId = "eid_fitr", isAnchor = true),
-        HolidayRule.HijriDateRule("bd_eid_fitr_post1", "Eid-ul-Fitr (2nd Day)", "ঈদুল ফিতর (২য় দিন)", 10, 1, dayOffsetFromBase = 1, category = HolidayCategory.EXECUTIVE, groupId = "eid_fitr"),
-        HolidayRule.HijriDateRule("bd_eid_fitr_post2", "Eid-ul-Fitr (3rd Day)", "ঈদুল ফিতর (৩য় দিন)", 10, 1, dayOffsetFromBase = 2, category = HolidayCategory.EXECUTIVE, groupId = "eid_fitr"),
-
-        HolidayRule.HijriDateRule("bd_eid_azha_pre2", "Eid-ul-Azha (Holiday)", "ঈদুল আজহা (ছাড়)", 12, 10, dayOffsetFromBase = -2, category = HolidayCategory.EXECUTIVE, groupId = "eid_azha"),
-        HolidayRule.HijriDateRule("bd_eid_azha_pre1", "Eid-ul-Azha (Arafat)", "ঈদুল আজহা (আরাফাত)", 12, 10, dayOffsetFromBase = -1, category = HolidayCategory.EXECUTIVE, groupId = "eid_azha"),
-        HolidayRule.HijriDateRule("bd_eid_azha_day", "Eid-ul-Azha", "ঈদুল আজহা", 12, 10, category = HolidayCategory.GENERAL, groupId = "eid_azha", isAnchor = true),
-        HolidayRule.HijriDateRule("bd_eid_azha_post1", "Eid-ul-Azha (2nd Day)", "ঈদুল আজহা (২য় দিন)", 12, 10, dayOffsetFromBase = 1, category = HolidayCategory.EXECUTIVE, groupId = "eid_azha"),
-        HolidayRule.HijriDateRule("bd_eid_azha_post2", "Eid-ul-Azha (3rd Day)", "ঈদুল আজহা (৩য় দিন)", 12, 10, dayOffsetFromBase = 2, category = HolidayCategory.EXECUTIVE, groupId = "eid_azha"),
-
-        HolidayRule.HijriDateRule("bd_ashura", "Ashura", "আশুরা", 1, 10, category = HolidayCategory.EXECUTIVE),
-        HolidayRule.HijriDateRule("bd_milad_un_nabi", "Eid-e-Milad-un-Nabi (S)", "ঈদে মিলাদুন্নবী (সা.)", 3, 12, category = HolidayCategory.GENERAL),
-
-        // Observances (global)
-        HolidayRule.FixedGregorian("obs_new_year", "New Year's Day", "ইংরেজি নববর্ষ", 1, 1, HolidayCategory.OBSERVANCE, isOffDay = false),
-        HolidayRule.FixedGregorian("obs_womens_day", "International Women's Day", "আন্তর্জাতিক নারী দিবস", 3, 8, HolidayCategory.OBSERVANCE, isOffDay = false),
-        HolidayRule.NthWeekdayOfMonth("obs_mothers_day", "Mother's Day", "মা দিবস", 5, DayOfWeek.SUNDAY, 2, HolidayCategory.OBSERVANCE, isOffDay = false),
-        HolidayRule.NthWeekdayOfMonth("obs_fathers_day", "Father's Day", "বাবা দিবস", 6, DayOfWeek.SUNDAY, 3, HolidayCategory.OBSERVANCE, isOffDay = false),
-        HolidayRule.FixedGregorian("obs_earth_day", "Earth Day", "ধরিত্রী দিবস", 4, 22, HolidayCategory.OBSERVANCE, isOffDay = false)
+    data class YearResolution(
+        val year: Int,
+        val hasOfficialFile: Boolean,
+        val officialSource: String,
+        val holidays: List<ResolvedHoliday>
     )
 
     fun resolveYear(
         year: Int,
-        rules: List<HolidayRule> = defaultBangladeshRules,
+        rules: List<HolidayRuleEntry>,
         officialFile: OfficialHolidayFile? = null,
-        overrides: List<HolidayOverride> = emptyList(),
+        overrides: List<HolidayOverrideRecord> = emptyList(),
         hijriOffsetDays: Int = 0,
-        includeObservances: Boolean = true
-    ): List<ResolvedHoliday> {
-        val hasOfficialFile = officialFile != null && officialFile.year == year && officialFile.holidays.isNotEmpty()
-        val resolvedById = linkedMapOf<String, ResolvedHoliday>()
+        showPublicHolidays: Boolean = true,
+        showNationalObservances: Boolean = true,
+        showInternationalDays: Boolean = true
+    ): YearResolution {
+        val hasOfficial = officialFile != null &&
+            officialFile.year == year &&
+            officialFile.holidays.isNotEmpty()
 
-        // 1. Evaluate base rules
+        val resolvedByKey = linkedMapOf<String, ResolvedHoliday>()
+
+        // 1. Evaluate rules.
+        // If this year has an official gazette file, skip rule-generated PUBLIC holidays completely
+        // so public holidays come strictly from the official file.
         for (rule in rules) {
+            if (hasOfficial && rule.type.isOffDay) continue
             val date = evaluateRuleDate(rule, year, hijriOffsetDays) ?: continue
-            val isPublic = rule.category == HolidayCategory.GENERAL || rule.category == HolidayCategory.EXECUTIVE
-            resolvedById[rule.id] = ResolvedHoliday(
-                id = rule.id,
+            val isTentative = if (!hasOfficial && rule.type.isOffDay) {
+                true
+            } else {
+                rule.tentative || rule.kind == RuleKind.HIJRI_DATE || rule.kind == RuleKind.LAST_FRIDAY_OF_HIJRI_MONTH
+            }
+            resolvedByKey[rule.key] = ResolvedHoliday(
+                key = rule.key,
                 date = date,
-                title = rule.title,
+                titleEn = rule.titleEn,
                 titleBn = rule.titleBn,
-                category = rule.category,
-                isOffDay = rule.isOffDay,
+                descEn = rule.descEn,
+                descBn = rule.descBn,
+                type = rule.type,
                 source = HolidaySource.RULE,
-                isTentative = if (!hasOfficialFile && isPublic) true else rule.moonSightingDependent && !hasOfficialFile,
-                region = rule.region,
-                groupId = rule.groupId,
-                isAnchor = rule.isAnchor
+                tentative = isTentative,
+                regionNote = rule.regionNote,
+                group = rule.group,
+                offset = rule.offset
             )
         }
 
-        // 2. Overlay official entries (OFFICIAL > RULE)
-        if (hasOfficialFile) {
-            for (entry in officialFile!!.holidays) {
+        // 2. Load official file entries for public holidays.
+        if (hasOfficial && officialFile != null) {
+            for (entry in officialFile.holidays) {
                 val parsedDate = runCatching { LocalDate.parse(entry.date) }.getOrNull() ?: continue
-                resolvedById[entry.id] = ResolvedHoliday(
-                    id = entry.id,
+                resolvedByKey[entry.key] = ResolvedHoliday(
+                    key = entry.key,
                     date = parsedDate,
-                    title = entry.title,
-                    titleBn = entry.titleBn.ifBlank { entry.title },
-                    category = entry.category,
-                    isOffDay = entry.isOffDay,
+                    titleEn = entry.titleEn,
+                    titleBn = entry.titleBn.ifBlank { entry.titleEn },
+                    descEn = entry.descEn,
+                    descBn = entry.descBn.ifBlank { entry.descEn },
+                    type = entry.type,
                     source = HolidaySource.OFFICIAL,
-                    isTentative = entry.moonSightingDependent,
-                    region = entry.region,
-                    groupId = entry.groupId,
-                    isAnchor = entry.isAnchor
+                    tentative = entry.tentative,
+                    regionNote = entry.regionNote,
+                    group = entry.group,
+                    offset = entry.offset
                 )
             }
         }
 
-        // 3. Apply user overrides (OVERRIDE > OFFICIAL > RULE) and track Eid/group anchor deltas
-        val overrideMap = overrides.associateBy { it.id }
+        // 3. Apply user overrides for this year (OVERRIDE > OFFICIAL > RULE)
+        val yearOverrides = overrides.filter { it.year == year }.associateBy { it.holidayKey }
         val groupShiftDays = mutableMapOf<String, Long>()
+        val hiddenKeys = mutableSetOf<String>()
 
-        for ((id, ov) in overrideMap) {
-            val existing = resolvedById[id] ?: continue
-            if (existing.isAnchor && existing.groupId != null) {
-                val delta = ChronoUnit.DAYS.between(existing.date, ov.overrideDate)
+        for ((key, ov) in yearOverrides) {
+            val existing = resolvedByKey[key] ?: continue
+            if (ov.isHidden) {
+                hiddenKeys.add(key)
+                continue
+            }
+            val overrideEpoch = ov.overrideEpochDay ?: continue
+            val newDate = LocalDate.ofEpochDay(overrideEpoch)
+            if (existing.isAnchor && existing.group != null) {
+                val delta = ChronoUnit.DAYS.between(existing.date, newDate)
                 if (delta != 0L) {
-                    groupShiftDays[existing.groupId] = delta
+                    groupShiftDays[existing.group] = delta
                 }
             }
-            resolvedById[id] = existing.copy(
-                date = ov.overrideDate,
+            resolvedByKey[key] = existing.copy(
+                date = newDate,
                 source = HolidaySource.OVERRIDE,
-                isTentative = false
+                tentative = false,
+                isOverridden = true
             )
         }
 
-        // 4. Shift sibling holidays in any group whose anchor was overridden (unless individually overridden)
+        // 4. Shift linked siblings in any group whose anchor was overridden
         if (groupShiftDays.isNotEmpty()) {
-            for ((id, item) in resolvedById.entries.toList()) {
-                if (id in overrideMap) continue
-                val gId = item.groupId ?: continue
-                val delta = groupShiftDays[gId] ?: continue
-                resolvedById[id] = item.copy(
+            for ((key, item) in resolvedByKey.entries.toList()) {
+                if (key in yearOverrides) continue
+                val g = item.group ?: continue
+                val delta = groupShiftDays[g] ?: continue
+                resolvedByKey[key] = item.copy(
                     date = item.date.plusDays(delta),
                     source = HolidaySource.OVERRIDE,
-                    isTentative = false
+                    tentative = false,
+                    isOverridden = true
                 )
             }
         }
 
-        return resolvedById.values
-            .filter { includeObservances || it.isOffDay }
-            .sortedWith(compareBy({ it.date }, { !it.isOffDay }, { it.title }))
+        val filtered = resolvedByKey.values
+            .filter { item ->
+                if (item.key in hiddenKeys) return@filter false
+                when (item.type) {
+                    HolidayType.PUBLIC_GENERAL,
+                    HolidayType.PUBLIC_EXECUTIVE,
+                    HolidayType.PUBLIC_REGIONAL -> showPublicHolidays
+                    HolidayType.NATIONAL_OBSERVANCE -> showNationalObservances
+                    HolidayType.INTERNATIONAL -> showInternationalDays
+                }
+            }
+            .sortedWith(
+                compareBy(
+                    { it.date },
+                    { !it.isOffDay },
+                    { it.type.ordinal },
+                    { it.titleEn }
+                )
+            )
+
+        return YearResolution(
+            year = year,
+            hasOfficialFile = hasOfficial,
+            officialSource = if (hasOfficial && officialFile != null) officialFile.source else "",
+            holidays = filtered
+        )
     }
 
-    fun evaluateRuleDate(rule: HolidayRule, year: Int, hijriOffsetDays: Int = 0): LocalDate? {
-        return when (rule) {
-            is HolidayRule.FixedGregorian -> {
-                val ym = YearMonth.of(year, rule.month)
-                LocalDate.of(year, rule.month, rule.day.coerceAtMost(ym.lengthOfMonth()))
+    fun evaluateRuleDate(
+        rule: HolidayRuleEntry,
+        year: Int,
+        hijriOffsetDays: Int = 0
+    ): LocalDate? {
+        return when (rule.kind) {
+            RuleKind.FIXED_GREGORIAN -> {
+                val ym = YearMonth.of(year, rule.month.coerceIn(1, 12))
+                LocalDate.of(year, ym.monthValue, rule.day.coerceIn(1, ym.lengthOfMonth()))
             }
-            is HolidayRule.NthWeekdayOfMonth -> {
-                nthWeekdayOfMonth(year, rule.month, rule.dayOfWeek, rule.occurrence)
+            RuleKind.NTH_WEEKDAY -> {
+                val dow = rule.parsedWeekday() ?: return null
+                nthWeekdayOfMonth(year, rule.month, dow, rule.nth)
             }
-            is HolidayRule.BanglaSolarDate -> {
-                findBanglaDateInGregorianYear(year, rule.banglaMonth, rule.banglaDay)
+            RuleKind.BANGLA_DATE -> {
+                findBanglaDateInGregorianYear(year, rule.month, rule.day)
             }
-            is HolidayRule.HijriDateRule -> {
-                findHijriDateInGregorianYear(year, rule.hijriMonth, rule.hijriDay, hijriOffsetDays)
-                    ?.plusDays(rule.dayOffsetFromBase.toLong())
+            RuleKind.HIJRI_DATE -> {
+                findHijriDateInGregorianYear(year, rule.month, rule.day, hijriOffsetDays)
+                    ?.plusDays(rule.offset.toLong())
+            }
+            RuleKind.LAST_FRIDAY_OF_HIJRI_MONTH -> {
+                findLastFridayOfHijriMonth(year, rule.month, hijriOffsetDays)
             }
         }
     }
 
     fun nthWeekdayOfMonth(year: Int, month: Int, dayOfWeek: DayOfWeek, occurrence: Int): LocalDate? {
         if (occurrence <= 0) return null
-        val first = LocalDate.of(year, month, 1)
+        val first = LocalDate.of(year, month.coerceIn(1, 12), 1)
         val delta = (dayOfWeek.value - first.dayOfWeek.value + 7) % 7
         val targetDay = 1 + delta + (occurrence - 1) * 7
-        val ym = YearMonth.of(year, month)
-        return if (targetDay <= ym.lengthOfMonth()) LocalDate.of(year, month, targetDay) else null
+        val ym = YearMonth.of(year, first.monthValue)
+        return if (targetDay <= ym.lengthOfMonth()) LocalDate.of(year, first.monthValue, targetDay) else null
     }
 
-    private fun findBanglaDateInGregorianYear(year: Int, banglaMonth: Int, banglaDay: Int): LocalDate? {
+    fun findBanglaDateInGregorianYear(year: Int, banglaMonth: Int, banglaDay: Int): LocalDate? {
         var d = LocalDate.of(year, 1, 1)
         val end = LocalDate.of(year, 12, 31)
         while (!d.isAfter(end)) {
@@ -180,24 +213,48 @@ object HolidayRuleEngine {
         return null
     }
 
-    private fun findHijriDateInGregorianYear(
+    fun findHijriDateInGregorianYear(
         year: Int,
         hijriMonth: Int,
         hijriDay: Int,
         offsetDays: Int
     ): LocalDate? {
-        val jan1 = LocalDate.of(year, 1, 1)
-        val dec31 = LocalDate.of(year, 12, 31)
-        val startHijriYear = HijrahDate.from(jan1).get(ChronoField.YEAR) - 1
-        val endHijriYear = HijrahDate.from(dec31).get(ChronoField.YEAR) + 1
+        val startHijriYear = HijrahDate.from(LocalDate.of(year, 1, 1)).get(ChronoField.YEAR) - 1
+        val endHijriYear = HijrahDate.from(LocalDate.of(year, 12, 31)).get(ChronoField.YEAR) + 1
         for (hYear in startHijriYear..endHijriYear) {
             val base = runCatching {
                 LocalDate.from(HijrahDate.of(hYear, hijriMonth, hijriDay))
             }.getOrNull() ?: continue
             // Match SecondaryCalendarConverter.toHijri convention: offset > 0 shifts Hijri day forward,
-            // so the corresponding Gregorian date is earlier by offsetDays.
+            // so the corresponding Gregorian date moves earlier by offsetDays.
             val adjusted = base.minusDays(offsetDays.toLong())
             if (adjusted.year == year) return adjusted
+        }
+        return null
+    }
+
+    fun findLastFridayOfHijriMonth(
+        year: Int,
+        hijriMonth: Int,
+        offsetDays: Int
+    ): LocalDate? {
+        val startHijriYear = HijrahDate.from(LocalDate.of(year, 1, 1)).get(ChronoField.YEAR) - 1
+        val endHijriYear = HijrahDate.from(LocalDate.of(year, 12, 31)).get(ChronoField.YEAR) + 1
+        for (hYear in startHijriYear..endHijriYear) {
+            val firstOfMonth = runCatching { HijrahDate.of(hYear, hijriMonth, 1) }.getOrNull() ?: continue
+            val monthLength = firstOfMonth.lengthOfMonth()
+            val lastGregorian = LocalDate.from(firstOfMonth)
+                .plusDays((monthLength - 1).toLong())
+                .minusDays(offsetDays.toLong())
+            val firstGregorian = LocalDate.from(firstOfMonth).minusDays(offsetDays.toLong())
+            var candidate = lastGregorian
+            while (!candidate.isBefore(firstGregorian)) {
+                if (candidate.dayOfWeek == DayOfWeek.FRIDAY) {
+                    if (candidate.year == year) return candidate
+                    break
+                }
+                candidate = candidate.minusDays(1)
+            }
         }
         return null
     }

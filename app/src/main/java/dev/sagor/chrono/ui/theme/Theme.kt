@@ -18,6 +18,7 @@ fun ChronoTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     accentPreset: AccentPreset = AccentPreset.CORAL_INDIGO,
     useDynamicColor: Boolean = true,
+    isBangla: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -56,7 +57,7 @@ fun ChronoTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = ChronoTypography,
+        typography = chronoTypography(isBangla),
         shapes = ChronoShapes
     ) {
         CompositionLocalProvider(

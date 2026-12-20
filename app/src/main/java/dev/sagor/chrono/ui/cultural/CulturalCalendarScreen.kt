@@ -526,34 +526,30 @@ private fun CulturalCalendarBody(
                             modifier = Modifier.weight(1f)
                         ) {
                             val title = when (tab) {
-                                CulturalCalendarTab.BANGLA -> {
-                                    val b = banglaBundle!!
+                                CulturalCalendarTab.BANGLA -> banglaBundle?.let { b ->
                                     if (state.useBanglaDigits) {
                                         "${b.scriptMonthName} ${SecondaryCalendarConverter.toBanglaDigits(b.banglaYear)}"
                                     } else {
                                         "${b.monthName} ${b.banglaYear}"
                                     }
-                                }
-                                CulturalCalendarTab.HIJRI -> {
-                                    val h = hijriBundle!!
+                                }.orEmpty()
+                                CulturalCalendarTab.HIJRI -> hijriBundle?.let { h ->
                                     if (state.useBanglaDigits) {
                                         "${h.scriptMonthName} ${h.hijriYear} AH"
                                     } else {
                                         "${h.monthName} ${h.hijriYear} AH"
                                     }
-                                }
+                                }.orEmpty()
                             }
                             val subtitle = when (tab) {
-                                CulturalCalendarTab.BANGLA -> {
-                                    val b = banglaBundle!!
+                                CulturalCalendarTab.BANGLA -> banglaBundle?.let { b ->
                                     "${b.monthName} • ${b.seasonName}"
-                                }
-                                CulturalCalendarTab.HIJRI -> {
-                                    val h = hijriBundle!!
+                                }.orEmpty()
+                                CulturalCalendarTab.HIJRI -> hijriBundle?.let { h ->
                                     val altName = if (state.useBanglaDigits) h.monthName else h.scriptMonthName
                                     "$altName • ${selectedMoon.name} (${selectedMoon.illuminationPercent}%)" +
                                         if (selectedMoon.isWhiteDay) " • White Day" else ""
-                                }
+                                }.orEmpty()
                             }
                             Text(
                                 text = title,

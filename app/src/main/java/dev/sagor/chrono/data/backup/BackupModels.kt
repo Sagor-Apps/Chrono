@@ -7,11 +7,20 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ChronoBackupPayload(
-    val version: Int = 2,
+    val version: Int = 1,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val categories: List<CategoryBackup> = emptyList(),
     val events: List<EventBackup> = emptyList(),
-    val tasks: List<TaskBackup> = emptyList()
+    val tasks: List<TaskBackup> = emptyList(),
+    val holidayOverrides: List<HolidayOverrideBackup> = emptyList()
+)
+
+@Serializable
+data class HolidayOverrideBackup(
+    val holidayKey: String,
+    val year: Int,
+    val overrideEpochDay: Long? = null,
+    val isHidden: Boolean = false
 )
 
 @Serializable

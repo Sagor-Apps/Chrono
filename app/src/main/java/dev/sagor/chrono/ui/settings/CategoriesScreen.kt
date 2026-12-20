@@ -45,11 +45,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import dev.sagor.chrono.R
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.CalendarCategory
 import dev.sagor.chrono.ui.components.GlassBackdrop
 import dev.sagor.chrono.ui.components.GlassCard
 import dev.sagor.chrono.ui.theme.ChronoIcons
 import dev.sagor.chrono.ui.theme.SaxIcon
+import java.util.Locale
 
 private val categoryColorChoices = listOf(
     0xFF3949AB, 0xFF00897B, 0xFFE91E63, 0xFFFF6B4A,
@@ -63,6 +68,12 @@ fun CategoriesScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val config = LocalConfiguration.current
+    val locale = remember(config, prefs.appLanguage) {
+        val sysLocale = config.locales[0] ?: Locale.getDefault()
+        if (LocalizedFormat.isBangla(prefs.appLanguage, sysLocale)) Locale("bn") else Locale.ENGLISH
+    }
     var showAddDialog by remember { mutableStateOf(false) }
 
     GlassBackdrop {
@@ -74,10 +85,10 @@ fun CategoriesScreen(
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        SaxIcon(ChronoIcons.ArrowBack, contentDescription = "Back")
+                        SaxIcon(ChronoIcons.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
-                title = { Text("Calendars & Categories") }
+                title = { Text(stringResource(R.string.categories_title)) }
             )
         },
         floatingActionButton = {
@@ -112,9 +123,14 @@ fun CategoriesScreen(
                         )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(cat.name, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = if (cat.isDefault) "Default calendar" else "Custom calendar",
+                                LocalizedFormat.displayCategoryName(cat, locale),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (cat.isDefault) R.string.category_default_label else R.string.category_custom_label
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

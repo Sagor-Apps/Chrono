@@ -6,15 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.sagor.chrono.domain.model.CalendarEvent
 import dev.sagor.chrono.domain.model.CalendarTask
-import dev.sagor.chrono.domain.model.RecurrenceFrequency
-import dev.sagor.chrono.domain.recurrence.RecurrenceExpander
-import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.sagor.chrono.domain.reminder.PlannedAlarm
+import dev.sagor.chrono.domain.reminder.ReminderPlanner
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,11 +23,16 @@ class ReminderScheduler @Inject constructor(
 ) {
     companion object {
         private const val TAG = "ReminderScheduler"
-        private const val PREFS_NAME = "chrono_alarm_registry"
+        const val PREFS_NAME = "chrono_alarm_registry"
         const val EXTRA_ITEM_TYPE = "extra_item_type"
         const val EXTRA_ITEM_ID = "extra_item_id"
         const val EXTRA_TITLE = "extra_title"
-        const val EXTRA_SUBTITLE = "extra_subtitle"
+        const val EXTRA_IS_ALL_DAY = "extra_is_all_day"
+        const val EXTRA_START_HOUR = "extra_start_hour"
+        const val EXTRA_START_MINUTE = "extra_start_minute"
+        const val EXTRA_LOCATION = "extra_location"
+        const val EXTRA_PRIORITY = "extra_priority"
+        const val EXTRA_SLOT = "extra_slot"
         const val EXTRA_OCCURRENCE_EPOCH_DAY = "extra_occurrence_epoch_day"
         const val TYPE_EVENT = "event"
         const val TYPE_TASK = "task"
@@ -42,9 +45,30 @@ class ReminderScheduler @Inject constructor(
 
     fun canScheduleExactAlarms(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            alarmManager.canScheduleExactAlarms()
+            runCatching { alarmManager.canScheduleExactAlarms() }.getOrDefault(false)
         } else {
             true
+        }
+    }
+
+    /**
+     * Cancels every alarm request code tracked in chrono_alarm_registry and clears the registry.
+     */
+    fun cancelAllRegistered() {
+        val allCodes = synchronized(registryLock) {
+            val codes = mutableSetOf<String>()
+            prefs.all.values.forEach { value ->
+                if (value is Set<*>) {
+                    value.forEach { entry ->
+                        if (entry is String) codes.add(entry)
+                    }
+                }
+            }
+            prefs.edit().clear().apply()
+            codes
+        }
+        for (codeStr in allCodes) {
+            codeStr.toIntOrNull()?.let { cancelAlarm(it) }
         }
     }
 
@@ -52,26 +76,19 @@ class ReminderScheduler @Inject constructor(
         cancelEventReminders(event.id)
         if (event.reminders.isEmpty()) return
 
-        val planned = dev.sagor.chrono.domain.reminder.ReminderPlanner.planEventAlarms(
+        val planned = ReminderPlanner.planEventAlarms(
             event = event,
             categoryName = categoryName,
             today = LocalDate.now(),
             nowMillis = System.currentTimeMillis(),
             zoneId = ZoneId.systemDefault()
-        ).take(dev.sagor.chrono.domain.reminder.ReminderPlanner.MAX_TOTAL_ALARMS)
+        ).take(ReminderPlanner.MAX_TOTAL_ALARMS)
 
         val scheduledCodes = mutableSetOf<String>()
         for (alarm in planned) {
-            scheduleAlarm(
-                requestCode = alarm.requestCode,
-                triggerAtMillis = alarm.triggerAtMillis,
-                itemType = alarm.itemType,
-                itemId = alarm.itemId,
-                title = alarm.title,
-                subtitle = alarm.subtitle,
-                occurrenceEpochDay = alarm.occurrenceEpochDay
-            )
-            scheduledCodes.add(alarm.requestCode.toString())
+            if (scheduleAlarm(alarm)) {
+                scheduledCodes.add(alarm.requestCode.toString())
+            }
         }
         if (scheduledCodes.isNotEmpty()) {
             saveRegisteredCodes(eventRegistryKey(event.id), scheduledCodes)
@@ -87,62 +104,50 @@ class ReminderScheduler @Inject constructor(
 
     fun scheduleTaskReminder(task: CalendarTask) {
         cancelTaskReminder(task.id)
-        val alarm = dev.sagor.chrono.domain.reminder.ReminderPlanner.planTaskAlarm(
+        val alarm = ReminderPlanner.planTaskAlarm(
             task = task,
             today = LocalDate.now(),
             nowMillis = System.currentTimeMillis(),
             zoneId = ZoneId.systemDefault()
         ) ?: return
 
-        scheduleAlarm(
-            requestCode = alarm.requestCode,
-            triggerAtMillis = alarm.triggerAtMillis,
-            itemType = alarm.itemType,
-            itemId = alarm.itemId,
-            title = alarm.title,
-            subtitle = alarm.subtitle,
-            occurrenceEpochDay = alarm.occurrenceEpochDay
-        )
-        saveRegisteredCodes(taskRegistryKey(task.id), setOf(alarm.requestCode.toString()))
+        if (scheduleAlarm(alarm)) {
+            saveRegisteredCodes(taskRegistryKey(task.id), setOf(alarm.requestCode.toString()))
+        }
     }
 
     fun rescheduleAllBounded(
         events: List<Pair<CalendarEvent, String>>,
         tasks: List<CalendarTask>
     ) {
-        // Cancel existing registered alarms first for idempotency
-        for ((ev, _) in events) cancelEventReminders(ev.id)
-        for (task in tasks) cancelTaskReminder(task.id)
+        cancelAllRegistered()
 
-        val planned = dev.sagor.chrono.domain.reminder.ReminderPlanner.planAll(
+        val planned = ReminderPlanner.planAll(
             events = events,
             tasks = tasks,
             today = LocalDate.now(),
             nowMillis = System.currentTimeMillis(),
             zoneId = ZoneId.systemDefault(),
-            maxAlarms = dev.sagor.chrono.domain.reminder.ReminderPlanner.MAX_TOTAL_ALARMS
+            maxAlarms = ReminderPlanner.MAX_TOTAL_ALARMS
         )
 
         val eventCodes = mutableMapOf<Long, MutableSet<String>>()
         val taskCodes = mutableMapOf<Long, MutableSet<String>>()
         for (alarm in planned) {
-            scheduleAlarm(
-                requestCode = alarm.requestCode,
-                triggerAtMillis = alarm.triggerAtMillis,
-                itemType = alarm.itemType,
-                itemId = alarm.itemId,
-                title = alarm.title,
-                subtitle = alarm.subtitle,
-                occurrenceEpochDay = alarm.occurrenceEpochDay
-            )
-            if (alarm.itemType == TYPE_EVENT) {
-                eventCodes.getOrPut(alarm.itemId) { mutableSetOf() }.add(alarm.requestCode.toString())
-            } else {
-                taskCodes.getOrPut(alarm.itemId) { mutableSetOf() }.add(alarm.requestCode.toString())
+            if (scheduleAlarm(alarm)) {
+                if (alarm.itemType == TYPE_EVENT) {
+                    eventCodes.getOrPut(alarm.itemId) { mutableSetOf() }.add(alarm.requestCode.toString())
+                } else {
+                    taskCodes.getOrPut(alarm.itemId) { mutableSetOf() }.add(alarm.requestCode.toString())
+                }
             }
         }
-        eventCodes.forEach { (id, codes) -> saveRegisteredCodes(eventRegistryKey(id), codes) }
-        taskCodes.forEach { (id, codes) -> saveRegisteredCodes(taskRegistryKey(id), codes) }
+        synchronized(registryLock) {
+            val editor = prefs.edit()
+            eventCodes.forEach { (id, codes) -> editor.putStringSet(eventRegistryKey(id), codes.toSet()) }
+            taskCodes.forEach { (id, codes) -> editor.putStringSet(taskRegistryKey(id), codes.toSet()) }
+            editor.apply()
+        }
     }
 
     fun cancelTaskReminder(taskId: Long) {
@@ -171,49 +176,53 @@ class ReminderScheduler @Inject constructor(
         }
     }
 
-    private fun scheduleAlarm(
-        requestCode: Int,
-        triggerAtMillis: Long,
-        itemType: String,
-        itemId: Long,
-        title: String,
-        subtitle: String,
-        occurrenceEpochDay: Long
-    ) {
+    private fun scheduleAlarm(alarm: PlannedAlarm): Boolean {
         val intent = Intent(context, ReminderReceiver::class.java).apply {
-            putExtra(EXTRA_ITEM_TYPE, itemType)
-            putExtra(EXTRA_ITEM_ID, itemId)
-            putExtra(EXTRA_TITLE, title)
-            putExtra(EXTRA_SUBTITLE, subtitle)
-            putExtra(EXTRA_OCCURRENCE_EPOCH_DAY, occurrenceEpochDay)
+            putExtra(EXTRA_ITEM_TYPE, alarm.itemType)
+            putExtra(EXTRA_ITEM_ID, alarm.itemId)
+            putExtra(EXTRA_TITLE, alarm.title)
+            putExtra(EXTRA_IS_ALL_DAY, alarm.isAllDay)
+            putExtra(EXTRA_START_HOUR, alarm.startHour)
+            putExtra(EXTRA_START_MINUTE, alarm.startMinute)
+            putExtra(EXTRA_LOCATION, alarm.location)
+            putExtra(EXTRA_PRIORITY, alarm.priorityName)
+            putExtra(EXTRA_SLOT, alarm.slot)
+            putExtra(EXTRA_OCCURRENCE_EPOCH_DAY, alarm.occurrenceEpochDay)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            requestCode,
+            alarm.requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        try {
+        return try {
             if (canScheduleExactAlarms()) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    triggerAtMillis,
+                    alarm.triggerAtMillis,
                     pendingIntent
                 )
             } else {
                 alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    triggerAtMillis,
+                    alarm.triggerAtMillis,
                     pendingIntent
                 )
             }
+            true
         } catch (se: SecurityException) {
             Log.w(TAG, "Exact alarm permission missing; falling back to inexact alarm", se)
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                pendingIntent
-            )
+            try {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    alarm.triggerAtMillis,
+                    pendingIntent
+                )
+                true
+            } catch (fallbackSe: SecurityException) {
+                Log.e(TAG, "Unable to schedule fallback alarm", fallbackSe)
+                false
+            }
         }
     }
 
@@ -225,15 +234,12 @@ class ReminderScheduler @Inject constructor(
             intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         ) ?: return
-        alarmManager.cancel(pendingIntent)
-        pendingIntent.cancel()
-    }
-
-    private fun buildRequestCode(type: String, id: Long, epochDay: Long, slot: Int): Int {
-        var hash = type.hashCode()
-        hash = 31 * hash + id.hashCode()
-        hash = 31 * hash + epochDay.hashCode()
-        hash = 31 * hash + slot
-        return hash
+        try {
+            alarmManager.cancel(pendingIntent)
+        } catch (se: SecurityException) {
+            Log.w(TAG, "SecurityException cancelling alarm $requestCode", se)
+        } finally {
+            pendingIntent.cancel()
+        }
     }
 }

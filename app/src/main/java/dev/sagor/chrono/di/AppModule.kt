@@ -6,6 +6,7 @@ import androidx.room.Room
 import dev.sagor.chrono.data.local.ChronoDatabase
 import dev.sagor.chrono.data.local.dao.CategoryDao
 import dev.sagor.chrono.data.local.dao.EventDao
+import dev.sagor.chrono.data.local.dao.HolidayOverrideDao
 import dev.sagor.chrono.data.local.dao.RecurrenceRuleDao
 import dev.sagor.chrono.data.local.dao.ReminderDao
 import dev.sagor.chrono.data.local.dao.TaskDao
@@ -45,7 +46,11 @@ object DatabaseModule {
             ChronoDatabase::class.java,
             ChronoDatabase.DATABASE_NAME
         )
-            .addMigrations(ChronoDatabase.MIGRATION_1_2, ChronoDatabase.MIGRATION_2_3)
+            .addMigrations(
+                ChronoDatabase.MIGRATION_1_2,
+                ChronoDatabase.MIGRATION_2_3,
+                ChronoDatabase.MIGRATION_3_4
+            )
             .addCallback(ChronoDatabase.defaultCategoriesCallback())
             .build()
     }
@@ -64,6 +69,9 @@ object DatabaseModule {
 
     @Provides
     fun provideTaskDao(db: ChronoDatabase): TaskDao = db.taskDao()
+
+    @Provides
+    fun provideHolidayOverrideDao(db: ChronoDatabase): HolidayOverrideDao = db.holidayOverrideDao()
 }
 
 @Module
