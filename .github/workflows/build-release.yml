@@ -72,6 +72,9 @@ jobs:
 
           echo "PKCS12 keystore decoded and alias verified."
 
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build release APK
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.keystore

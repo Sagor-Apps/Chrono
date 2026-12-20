@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.sagor.chrono.domain.model.AccentPreset
+import dev.sagor.chrono.domain.model.HomeCustomization
 import dev.sagor.chrono.domain.model.SecondaryCalendarType
 import dev.sagor.chrono.domain.model.ThemeMode
 import dev.sagor.chrono.domain.model.UserPreferences
@@ -37,6 +38,8 @@ class SettingsDataStore @Inject constructor(
         val SHOW_OFFLINE_HOLIDAYS = booleanPreferencesKey("show_offline_holidays")
         val NOTIFICATION_SOUND_URI = stringPreferencesKey("notification_sound_uri")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
+        val HOME_SECTIONS_ORDER = stringPreferencesKey("home_sections_order")
+        val HOME_SECTIONS_DISABLED = stringPreferencesKey("home_sections_disabled")
     }
 
     private companion object {
@@ -84,6 +87,32 @@ class SettingsDataStore @Inject constructor(
     suspend fun clearRecentSearches() {
         context.settingsDataStore.edit { prefs ->
             prefs.remove(Keys.RECENT_SEARCHES)
+        }
+    }
+
+    val homeCustomizationFlow: Flow<HomeCustomization> = context.settingsDataStore.data.map { prefs ->
+        HomeCustomization.parse(
+            rawOrder = prefs[Keys.HOME_SECTIONS_ORDER],
+            rawDisabled = prefs[Keys.HOME_SECTIONS_DISABLED]
+        )
+    }
+
+    suspend fun updateHomeCustomization(transform: (HomeCustomization) -> HomeCustomization) {
+        context.settingsDataStore.edit { prefs ->
+            val current = HomeCustomization.parse(
+                rawOrder = prefs[Keys.HOME_SECTIONS_ORDER],
+                rawDisabled = prefs[Keys.HOME_SECTIONS_DISABLED]
+            )
+            val updated = transform(current)
+            prefs[Keys.HOME_SECTIONS_ORDER] = updated.serializeOrder()
+            prefs[Keys.HOME_SECTIONS_DISABLED] = updated.serializeDisabled()
+        }
+    }
+
+    suspend fun resetHomeCustomization() {
+        context.settingsDataStore.edit { prefs ->
+            prefs.remove(Keys.HOME_SECTIONS_ORDER)
+            prefs.remove(Keys.HOME_SECTIONS_DISABLED)
         }
     }
 

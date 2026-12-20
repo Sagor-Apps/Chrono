@@ -89,13 +89,14 @@ fun GlassCard(
     tintColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     alpha: Float = 0.88f,
     elevation: Dp = 0.dp,
+    borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
     val outlineColor = MaterialTheme.colorScheme.outlineVariant
-    val borderColor = remember(isDark, outlineColor) {
-        if (isDark) Color.White.copy(alpha = 0.11f) else outlineColor.copy(alpha = 0.34f)
+    val resolvedBorderColor = remember(isDark, outlineColor, borderColor) {
+        borderColor ?: if (isDark) Color.White.copy(alpha = 0.11f) else outlineColor.copy(alpha = 0.34f)
     }
     val fillColor = remember(tintColor, alpha) {
         val opaque = if (tintColor.alpha < 0.99f) tintColor.copy(alpha = 1f) else tintColor
@@ -109,7 +110,7 @@ fun GlassCard(
         color = fillColor,
         tonalElevation = elevation,
         shadowElevation = if (isDark || elevation <= 0.dp) 0.dp else (elevation * 0.45f),
-        border = androidx.compose.foundation.BorderStroke(effectiveBorderWidth, borderColor)
+        border = androidx.compose.foundation.BorderStroke(effectiveBorderWidth, resolvedBorderColor)
     ) {
         val clickableModifier = if (onClick != null) {
             Modifier.clickable(onClick = onClick)

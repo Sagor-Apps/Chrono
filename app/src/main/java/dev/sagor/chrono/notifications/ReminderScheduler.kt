@@ -52,56 +52,26 @@ class ReminderScheduler @Inject constructor(
         cancelEventReminders(event.id)
         if (event.reminders.isEmpty()) return
 
-        val nowMillis = System.currentTimeMillis()
-        val today = LocalDate.now()
-        val isRecurring = event.recurrenceRule != null &&
-            event.recurrenceRule.frequency != RecurrenceFrequency.NONE
-        val rangeEnd = if (isRecurring) {
-            today.plusDays(60)
-        } else {
-            maxOf(today.plusDays(60), event.startDate.plusDays(1))
-        }
-
-        val occurrences = RecurrenceExpander.expandSingleEvent(
+        val planned = dev.sagor.chrono.domain.reminder.ReminderPlanner.planEventAlarms(
             event = event,
             categoryName = categoryName,
-            categoryColorArgb = 0xFF3949AB,
-            rangeStart = today.minusDays(1),
-            rangeEnd = rangeEnd
-        )
+            today = LocalDate.now(),
+            nowMillis = System.currentTimeMillis(),
+            zoneId = ZoneId.systemDefault()
+        ).take(dev.sagor.chrono.domain.reminder.ReminderPlanner.MAX_TOTAL_ALARMS)
 
         val scheduledCodes = mutableSetOf<String>()
-        for (occ in occurrences) {
-            val baseTriggerZdt = if (occ.isAllDay) {
-                // Default all-day reminder anchor is 9:00 AM local time on that day
-                ZonedDateTime.of(occ.occurrenceDate, LocalTime.of(9, 0), ZoneId.systemDefault())
-            } else {
-                occ.startDateTime
-            }
-            for ((idx, reminder) in event.reminders.withIndex()) {
-                val triggerMillis = baseTriggerZdt
-                    .minusMinutes(reminder.minutesBefore.toLong())
-                    .toInstant()
-                    .toEpochMilli()
-                if (triggerMillis <= nowMillis) continue
-
-                val requestCode = buildRequestCode(TYPE_EVENT, event.id, occ.occurrenceDate.toEpochDay(), idx)
-                val subtitle = buildString {
-                    if (occ.isAllDay) append("All day")
-                    else append(occ.startDateTime.toLocalTime().toString().take(5))
-                    if (event.location.isNotBlank()) append(" • ${event.location}")
-                }
-                scheduleAlarm(
-                    requestCode = requestCode,
-                    triggerAtMillis = triggerMillis,
-                    itemType = TYPE_EVENT,
-                    itemId = event.id,
-                    title = event.title,
-                    subtitle = subtitle,
-                    occurrenceEpochDay = occ.occurrenceDate.toEpochDay()
-                )
-                scheduledCodes.add(requestCode.toString())
-            }
+        for (alarm in planned) {
+            scheduleAlarm(
+                requestCode = alarm.requestCode,
+                triggerAtMillis = alarm.triggerAtMillis,
+                itemType = alarm.itemType,
+                itemId = alarm.itemId,
+                title = alarm.title,
+                subtitle = alarm.subtitle,
+                occurrenceEpochDay = alarm.occurrenceEpochDay
+            )
+            scheduledCodes.add(alarm.requestCode.toString())
         }
         if (scheduledCodes.isNotEmpty()) {
             saveRegisteredCodes(eventRegistryKey(event.id), scheduledCodes)
@@ -117,26 +87,62 @@ class ReminderScheduler @Inject constructor(
 
     fun scheduleTaskReminder(task: CalendarTask) {
         cancelTaskReminder(task.id)
-        val minutesBefore = task.reminderMinutesBefore ?: return
-        if (task.isCompleted) return
+        val alarm = dev.sagor.chrono.domain.reminder.ReminderPlanner.planTaskAlarm(
+            task = task,
+            today = LocalDate.now(),
+            nowMillis = System.currentTimeMillis(),
+            zoneId = ZoneId.systemDefault()
+        ) ?: return
 
-        val anchorTime = task.dueTime ?: LocalTime.of(9, 0)
-        val triggerZdt = ZonedDateTime.of(task.dueDate, anchorTime, ZoneId.systemDefault())
-            .minusMinutes(minutesBefore.toLong())
-        val triggerMillis = triggerZdt.toInstant().toEpochMilli()
-        if (triggerMillis <= System.currentTimeMillis()) return
-
-        val requestCode = buildRequestCode(TYPE_TASK, task.id, task.dueDate.toEpochDay(), 0)
         scheduleAlarm(
-            requestCode = requestCode,
-            triggerAtMillis = triggerMillis,
-            itemType = TYPE_TASK,
-            itemId = task.id,
-            title = "Task: ${task.title}",
-            subtitle = "Priority: ${task.priority.displayName}",
-            occurrenceEpochDay = task.dueDate.toEpochDay()
+            requestCode = alarm.requestCode,
+            triggerAtMillis = alarm.triggerAtMillis,
+            itemType = alarm.itemType,
+            itemId = alarm.itemId,
+            title = alarm.title,
+            subtitle = alarm.subtitle,
+            occurrenceEpochDay = alarm.occurrenceEpochDay
         )
-        saveRegisteredCodes(taskRegistryKey(task.id), setOf(requestCode.toString()))
+        saveRegisteredCodes(taskRegistryKey(task.id), setOf(alarm.requestCode.toString()))
+    }
+
+    fun rescheduleAllBounded(
+        events: List<Pair<CalendarEvent, String>>,
+        tasks: List<CalendarTask>
+    ) {
+        // Cancel existing registered alarms first for idempotency
+        for ((ev, _) in events) cancelEventReminders(ev.id)
+        for (task in tasks) cancelTaskReminder(task.id)
+
+        val planned = dev.sagor.chrono.domain.reminder.ReminderPlanner.planAll(
+            events = events,
+            tasks = tasks,
+            today = LocalDate.now(),
+            nowMillis = System.currentTimeMillis(),
+            zoneId = ZoneId.systemDefault(),
+            maxAlarms = dev.sagor.chrono.domain.reminder.ReminderPlanner.MAX_TOTAL_ALARMS
+        )
+
+        val eventCodes = mutableMapOf<Long, MutableSet<String>>()
+        val taskCodes = mutableMapOf<Long, MutableSet<String>>()
+        for (alarm in planned) {
+            scheduleAlarm(
+                requestCode = alarm.requestCode,
+                triggerAtMillis = alarm.triggerAtMillis,
+                itemType = alarm.itemType,
+                itemId = alarm.itemId,
+                title = alarm.title,
+                subtitle = alarm.subtitle,
+                occurrenceEpochDay = alarm.occurrenceEpochDay
+            )
+            if (alarm.itemType == TYPE_EVENT) {
+                eventCodes.getOrPut(alarm.itemId) { mutableSetOf() }.add(alarm.requestCode.toString())
+            } else {
+                taskCodes.getOrPut(alarm.itemId) { mutableSetOf() }.add(alarm.requestCode.toString())
+            }
+        }
+        eventCodes.forEach { (id, codes) -> saveRegisteredCodes(eventRegistryKey(id), codes) }
+        taskCodes.forEach { (id, codes) -> saveRegisteredCodes(taskRegistryKey(id), codes) }
     }
 
     fun cancelTaskReminder(taskId: Long) {

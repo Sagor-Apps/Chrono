@@ -220,6 +220,37 @@ object IcsConverter {
         )
     }
 
+    /**
+     * Generates a deterministic natural key for idempotent ICS re-import deduplication.
+     */
+    fun eventDedupeKey(event: CalendarEvent): String {
+        val titleKey = event.title.trim().lowercase()
+        val timeKey = if (event.isAllDay) "ALLDAY" else "${event.startTime}-${event.endTime}"
+        val rruleKey = event.recurrenceRule?.let {
+            "${it.frequency.name}:${it.interval}:${it.count ?: ""}"
+        } ?: "NONE"
+        return "$titleKey|${event.startDate}|${event.endDate}|$timeKey|$rruleKey"
+    }
+
+    /**
+     * Filters [incoming] events so duplicates already present in [existing] (or repeated within
+     * [incoming] itself) are skipped on re-import.
+     */
+    fun dedupeAgainstExisting(
+        incoming: List<CalendarEvent>,
+        existing: List<CalendarEvent>
+    ): List<CalendarEvent> {
+        val seenKeys = existing.mapTo(mutableSetOf()) { eventDedupeKey(it) }
+        val unique = mutableListOf<CalendarEvent>()
+        for (ev in incoming) {
+            val key = eventDedupeKey(ev)
+            if (seenKeys.add(key)) {
+                unique.add(ev)
+            }
+        }
+        return unique
+    }
+
     private fun escapeText(input: String): String =
         input.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
 

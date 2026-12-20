@@ -36,3 +36,6 @@ data object CategoriesRoute
 
 @Serializable
 data object WidgetSettingsRoute
+
+@Serializable
+data object HomeCustomizeRoute

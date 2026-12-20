@@ -1,9 +1,11 @@
 package dev.sagor.chrono.domain.repository
 
+import dev.sagor.chrono.domain.holiday.ResolvedHoliday
 import dev.sagor.chrono.domain.model.CalendarCategory
 import dev.sagor.chrono.domain.model.CalendarEvent
 import dev.sagor.chrono.domain.model.CalendarTask
 import dev.sagor.chrono.domain.model.EventOccurrence
+import dev.sagor.chrono.domain.model.HomeCustomization
 import dev.sagor.chrono.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
@@ -19,11 +21,19 @@ data class SearchResults(
 interface CalendarRepository {
     val categories: Flow<List<CalendarCategory>>
     val preferences: Flow<UserPreferences>
+    val homeCustomization: Flow<HomeCustomization>
     val recentSearches: Flow<List<String>>
 
     fun observeOccurrencesInRange(startDate: LocalDate, endDate: LocalDate): Flow<List<EventOccurrence>>
     fun observeTasksInRange(startDate: LocalDate, endDate: LocalDate): Flow<List<CalendarTask>>
     fun observeUpcomingTasks(fromDate: LocalDate): Flow<List<CalendarTask>>
+    fun observeOverdueTasks(today: LocalDate): Flow<List<CalendarTask>>
+    fun getUpcomingResolvedHolidays(
+        fromDate: LocalDate,
+        limit: Int = 3,
+        hijriOffsetDays: Int = 0,
+        includeObservances: Boolean = false
+    ): List<ResolvedHoliday>
     fun observeEventById(eventId: Long): Flow<CalendarEvent?>
     fun observeTaskById(taskId: Long): Flow<CalendarTask?>
     fun search(query: String): Flow<SearchResults>
@@ -47,6 +57,8 @@ interface CalendarRepository {
     suspend fun deleteCategory(categoryId: Long)
 
     suspend fun updatePreferences(transform: (UserPreferences) -> UserPreferences)
+    suspend fun updateHomeCustomization(transform: (HomeCustomization) -> HomeCustomization)
+    suspend fun resetHomeCustomization()
 
     suspend fun exportToJson(): String
     suspend fun importFromJson(jsonString: String): Result<Int>

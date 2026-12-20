@@ -97,7 +97,8 @@ fun ChronoAppShell(
     onOpenTaskEditor: (taskId: Long?, initialDate: LocalDate?) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenCategories: () -> Unit,
-    onOpenWidgetSettings: () -> Unit
+    onOpenWidgetSettings: () -> Unit,
+    onOpenHomeCustomize: () -> Unit = {}
 ) {
     var selectedDest by rememberSaveable { mutableStateOf(ChronoDestinations.DASHBOARD) }
     var internalJumpEpochDay by remember { mutableStateOf<Long?>(null) }
@@ -403,12 +404,20 @@ fun ChronoAppShell(
                     onOpenEventEditor = onOpenEventEditor,
                     onOpenTaskEditor = onOpenTaskEditor,
                     onOpenSearch = onOpenSearch,
+                    onOpenSettings = { selectedDest = ChronoDestinations.SETTINGS },
+                    onOpenCustomize = onOpenHomeCustomize,
                     onOpenCalendar = { selectedDest = ChronoDestinations.ENGLISH_CALENDAR },
+                    onOpenCalendarDay = { date ->
+                        internalJumpEpochDay = date.toEpochDay()
+                        selectedDest = ChronoDestinations.ENGLISH_CALENDAR
+                    },
+                    onOpenAgenda = { selectedDest = ChronoDestinations.AGENDA },
                     onOpenFullMonth = { selectedDest = ChronoDestinations.FULL_MONTH },
                     onOpenBangla = { selectedDest = ChronoDestinations.BANGLA_CALENDAR },
                     onOpenHijri = { selectedDest = ChronoDestinations.HIJRI_CALENDAR },
                     onOpenWorldCalendars = { selectedDest = ChronoDestinations.WORLD_CALENDARS },
-                    onOpenHolidaysMoon = { selectedDest = ChronoDestinations.HOLIDAYS_MOON }
+                    onOpenHolidaysMoon = { selectedDest = ChronoDestinations.HOLIDAYS_MOON },
+                    onOpenDateCalculator = { selectedDest = ChronoDestinations.DATE_CALCULATOR }
                 )
 
                 ChronoDestinations.ENGLISH_CALENDAR -> HomeScreen(
@@ -477,6 +486,7 @@ fun ChronoAppShell(
                     onBack = { selectedDest = ChronoDestinations.DASHBOARD },
                     onManageCategories = onOpenCategories,
                     onOpenWidgetSettings = onOpenWidgetSettings,
+                    onOpenHomeCustomize = onOpenHomeCustomize,
                     onOpenDrawer = openDrawer,
                     showBackButton = false,
                     showBottomBarPadding = false

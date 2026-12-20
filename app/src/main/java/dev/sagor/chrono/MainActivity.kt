@@ -26,6 +26,7 @@ import dev.sagor.chrono.domain.model.ThemeMode
 import dev.sagor.chrono.domain.model.UserPreferences
 import dev.sagor.chrono.domain.repository.CalendarRepository
 import dev.sagor.chrono.ui.components.GlassBackdrop
+import dev.sagor.chrono.ui.dashboard.HomeCustomizeScreen
 import dev.sagor.chrono.ui.detail.EventDetailScreen
 import dev.sagor.chrono.ui.editor.EventEditorScreen
 import dev.sagor.chrono.ui.editor.TaskEditorScreen
@@ -33,6 +34,7 @@ import dev.sagor.chrono.ui.navigation.CategoriesRoute
 import dev.sagor.chrono.ui.navigation.ChronoAppShell
 import dev.sagor.chrono.ui.navigation.EventDetailRoute
 import dev.sagor.chrono.ui.navigation.EventEditorRoute
+import dev.sagor.chrono.ui.navigation.HomeCustomizeRoute
 import dev.sagor.chrono.ui.navigation.HomeRoute
 import dev.sagor.chrono.ui.navigation.SearchRoute
 import dev.sagor.chrono.ui.navigation.SettingsRoute
@@ -215,7 +217,8 @@ private fun ChronoNavHost(
                 },
                 onOpenSearch = { navController.navigate(SearchRoute) },
                 onOpenCategories = { navController.navigate(CategoriesRoute) },
-                onOpenWidgetSettings = { navController.navigate(WidgetSettingsRoute) }
+                onOpenWidgetSettings = { navController.navigate(WidgetSettingsRoute) },
+                onOpenHomeCustomize = { navController.navigate(HomeCustomizeRoute) }
             )
         }
 
@@ -268,6 +271,7 @@ private fun ChronoNavHost(
                 onBack = { navController.popBackStack() },
                 onManageCategories = { navController.navigate(CategoriesRoute) },
                 onOpenWidgetSettings = { navController.navigate(WidgetSettingsRoute) },
+                onOpenHomeCustomize = { navController.navigate(HomeCustomizeRoute) },
                 showBackButton = true,
                 showBottomBarPadding = false
             )
@@ -279,6 +283,10 @@ private fun ChronoNavHost(
 
         composable<WidgetSettingsRoute> {
             WidgetSettingsScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<HomeCustomizeRoute> {
+            HomeCustomizeScreen(onBack = { navController.popBackStack() })
         }
     }
 }

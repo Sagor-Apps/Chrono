@@ -149,6 +149,15 @@ interface TaskDao {
     )
     fun observeUpcomingTasks(fromEpochDay: Long): Flow<List<TaskEntity>>
 
+    @Query(
+        """
+        SELECT * FROM tasks 
+        WHERE isCompleted = 0 AND dueDateEpochDay < :todayEpochDay 
+        ORDER BY dueDateEpochDay ASC, priority DESC, dueSecondOfDay ASC
+        """
+    )
+    fun observeOverdueTasks(todayEpochDay: Long): Flow<List<TaskEntity>>
+
     @Query("SELECT * FROM tasks ORDER BY dueDateEpochDay ASC")
     suspend fun getAllTasksOnce(): List<TaskEntity>
 

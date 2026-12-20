@@ -77,6 +77,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onManageCategories: () -> Unit,
     onOpenWidgetSettings: () -> Unit = {},
+    onOpenHomeCustomize: () -> Unit = {},
     onOpenDrawer: (() -> Unit)? = null,
     showBackButton: Boolean = false,
     showBottomBarPadding: Boolean = false,
@@ -293,8 +294,29 @@ fun SettingsScreen(
                 }
             }
 
-            // Home Screen Widgets Section
-            SettingsSectionCard(title = "Home Screen Widgets", iconRes = ChronoIcons.Widget) {
+            // Home Screen Widgets & Hub Section
+            SettingsSectionCard(title = "Home & Widgets", iconRes = ChronoIcons.Widget) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenHomeCustomize)
+                        .padding(vertical = 6.dp)
+                        .testTag("open_home_customize_row"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("হোম সাজান (Customize Today Hub)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(
+                            "কার্ডগুলো চালু/বন্ধ ও ক্রম পরিবর্তন করুন",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    SaxIcon(ChronoIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

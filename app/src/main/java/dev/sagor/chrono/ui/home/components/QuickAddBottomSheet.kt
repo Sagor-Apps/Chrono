@@ -74,17 +74,26 @@ fun QuickAddBottomSheet(
     onSaveEvent: (title: String, date: LocalDate, isAllDay: Boolean, startTime: LocalTime, durationMinutes: Int, categoryId: Long) -> Unit,
     onSaveTask: (title: String, date: LocalDate, priority: TaskPriority, categoryId: Long) -> Unit,
     onOpenFullEventEditor: (LocalDate) -> Unit,
-    onOpenFullTaskEditor: (LocalDate) -> Unit
+    onOpenFullTaskEditor: (LocalDate) -> Unit,
+    initialDraft: dev.sagor.chrono.domain.parser.QuickAddDraft? = null,
+    onSaveEventWithRecurrence: ((title: String, date: LocalDate, isAllDay: Boolean, startTime: LocalTime, durationMinutes: Int, categoryId: Long, recurrence: dev.sagor.chrono.domain.model.RecurrenceFrequency, weekday: java.time.DayOfWeek?) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var isTaskMode by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("") }
-    var isAllDay by remember { mutableStateOf(false) }
-    var startTime by remember { mutableStateOf(LocalTime.of(9, 0)) }
-    var durationMinutes by remember { mutableIntStateOf(60) }
+    val effectiveDate = initialDraft?.date ?: targetDate
+    var isTaskMode by remember(initialDraft) { mutableStateOf(initialDraft?.isTask ?: false) }
+    var title by remember(initialDraft) { mutableStateOf(initialDraft?.title.orEmpty()) }
+    var isAllDay by remember(initialDraft) { mutableStateOf(initialDraft?.isAllDay ?: false) }
+    var startTime by remember(initialDraft) { mutableStateOf(initialDraft?.startTime ?: LocalTime.of(9, 0)) }
+    var durationMinutes by remember(initialDraft) { mutableIntStateOf(initialDraft?.durationMinutes ?: 60) }
     var priority by remember { mutableStateOf(TaskPriority.MEDIUM) }
-    var selectedCategoryId by remember {
-        mutableLongStateOf(categories.firstOrNull()?.id ?: 1L)
+    var selectedCategoryId by remember(initialDraft, categories) {
+        val suggested = initialDraft?.suggestedCategoryId
+        val resolved = if (suggested != null && categories.any { it.id == suggested }) suggested
+        else categories.firstOrNull()?.id ?: 1L
+        mutableLongStateOf(resolved)
+    }
+    var selectedRecurrence by remember(initialDraft) {
+        mutableStateOf(initialDraft?.suggestedRecurrence ?: dev.sagor.chrono.domain.model.RecurrenceFrequency.NONE)
     }
 
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault()) }
@@ -107,7 +116,7 @@ fun QuickAddBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = targetDate.format(dateFormatter),
+                    text = effectiveDate.format(dateFormatter),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -129,6 +138,27 @@ fun QuickAddBottomSheet(
                             SaxIcon(ChronoIcons.TickCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                         modifier = Modifier.testTag("quick_add_task_tab")
+                    )
+                }
+            }
+
+            if (initialDraft?.isMidnightNextDay == true) {
+                Text(
+                    text = "রাত ১২টা = পরের দিনের 00:00 হিসেবে নির্ধারিত হয়েছে",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+
+            if (!isTaskMode && selectedRecurrence != dev.sagor.chrono.domain.model.RecurrenceFrequency.NONE) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = true,
+                        onClick = { selectedRecurrence = dev.sagor.chrono.domain.model.RecurrenceFrequency.NONE },
+                        label = { Text("Repeat: ${selectedRecurrence.displayName} ✕") }
                     )
                 }
             }
@@ -254,8 +284,8 @@ fun QuickAddBottomSheet(
                 OutlinedButton(
                     onClick = {
                         onDismiss()
-                        if (isTaskMode) onOpenFullTaskEditor(targetDate)
-                        else onOpenFullEventEditor(targetDate)
+                        if (isTaskMode) onOpenFullTaskEditor(effectiveDate)
+                        else onOpenFullEventEditor(effectiveDate)
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -269,9 +299,20 @@ fun QuickAddBottomSheet(
                     onClick = {
                         if (title.isNotBlank()) {
                             if (isTaskMode) {
-                                onSaveTask(title, targetDate, priority, selectedCategoryId)
+                                onSaveTask(title, effectiveDate, priority, selectedCategoryId)
+                            } else if (onSaveEventWithRecurrence != null) {
+                                onSaveEventWithRecurrence(
+                                    title,
+                                    effectiveDate,
+                                    isAllDay,
+                                    startTime,
+                                    durationMinutes,
+                                    selectedCategoryId,
+                                    selectedRecurrence,
+                                    initialDraft?.suggestedWeekday
+                                )
                             } else {
-                                onSaveEvent(title, targetDate, isAllDay, startTime, durationMinutes, selectedCategoryId)
+                                onSaveEvent(title, effectiveDate, isAllDay, startTime, durationMinutes, selectedCategoryId)
                             }
                             onDismiss()
                         }

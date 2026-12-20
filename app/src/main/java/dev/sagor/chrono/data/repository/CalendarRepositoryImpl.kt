@@ -2,6 +2,7 @@ package dev.sagor.chrono.data.repository
 
 import androidx.room.withTransaction
 import dev.sagor.chrono.data.assets.HolidayAssetLoader
+import dev.sagor.chrono.data.assets.OfficialHolidaysRepository
 import dev.sagor.chrono.data.backup.CategoryBackup
 import dev.sagor.chrono.data.backup.ChronoBackupPayload
 import dev.sagor.chrono.data.backup.EventBackup
@@ -23,10 +24,12 @@ import dev.sagor.chrono.data.local.entity.TaskEntity
 import dev.sagor.chrono.data.local.toDomain
 import dev.sagor.chrono.data.local.toEntity
 import dev.sagor.chrono.data.preferences.SettingsDataStore
+import dev.sagor.chrono.domain.holiday.ResolvedHoliday
 import dev.sagor.chrono.domain.model.CalendarCategory
 import dev.sagor.chrono.domain.model.CalendarEvent
 import dev.sagor.chrono.domain.model.CalendarTask
 import dev.sagor.chrono.domain.model.EventOccurrence
+import dev.sagor.chrono.domain.model.HomeCustomization
 import dev.sagor.chrono.domain.model.RecurrenceFrequency
 import dev.sagor.chrono.domain.model.UserPreferences
 import dev.sagor.chrono.domain.recurrence.RecurrenceExpander
@@ -57,6 +60,7 @@ class CalendarRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val settingsDataStore: SettingsDataStore,
     private val holidayAssetLoader: HolidayAssetLoader,
+    private val officialHolidaysRepository: OfficialHolidaysRepository,
     private val reminderScheduler: ReminderScheduler,
     private val widgetUpdateCoordinator: WidgetUpdateCoordinator,
     private val json: Json
@@ -67,6 +71,9 @@ class CalendarRepositoryImpl @Inject constructor(
 
     override val preferences: Flow<UserPreferences> =
         settingsDataStore.preferencesFlow
+
+    override val homeCustomization: Flow<HomeCustomization> =
+        settingsDataStore.homeCustomizationFlow
 
     override val recentSearches: Flow<List<String>> =
         settingsDataStore.recentSearchesFlow
@@ -146,6 +153,34 @@ class CalendarRepositoryImpl @Inject constructor(
                 entity.toDomain(cat?.colorArgb ?: 0xFF3949AB)
             }
         }.flowOn(Dispatchers.Default)
+    }
+
+    override fun observeOverdueTasks(today: LocalDate): Flow<List<CalendarTask>> {
+        return combine(
+            taskDao.observeOverdueTasks(today.toEpochDay()),
+            categories
+        ) { tasks, categoryList ->
+            val catMap = categoryList.associateBy { it.id }
+            tasks.mapNotNull { entity ->
+                val cat = catMap[entity.categoryId]
+                if (cat != null && !cat.isVisible) return@mapNotNull null
+                entity.toDomain(cat?.colorArgb ?: 0xFF3949AB)
+            }
+        }.flowOn(Dispatchers.Default)
+    }
+
+    override fun getUpcomingResolvedHolidays(
+        fromDate: LocalDate,
+        limit: Int,
+        hijriOffsetDays: Int,
+        includeObservances: Boolean
+    ): List<ResolvedHoliday> {
+        return officialHolidaysRepository.getUpcomingHolidays(
+            fromDate = fromDate,
+            limit = limit,
+            hijriOffsetDays = hijriOffsetDays,
+            includeObservances = includeObservances
+        )
     }
 
     override fun observeEventById(eventId: Long): Flow<CalendarEvent?> {
@@ -388,6 +423,14 @@ class CalendarRepositoryImpl @Inject constructor(
         widgetUpdateCoordinator.notifyDataChanged()
     }
 
+    override suspend fun updateHomeCustomization(transform: (HomeCustomization) -> HomeCustomization) {
+        settingsDataStore.updateHomeCustomization(transform)
+    }
+
+    override suspend fun resetHomeCustomization() {
+        settingsDataStore.resetHomeCustomization()
+    }
+
     override suspend fun exportToJson(): String {
         val categories = categoryDao.getAllOnce().map {
             CategoryBackup(
@@ -556,10 +599,12 @@ class CalendarRepositoryImpl @Inject constructor(
         val defaultReminder = preferences.first().defaultReminderMinutes
         val parsed = IcsConverter.parseEvents(icsContent, defaultReminder)
         if (parsed.isEmpty()) error("No valid VEVENT entries found in .ics file")
-        for (ev in parsed) {
+        val existing = eventDao.getAllEventsOnce().map { it.toDomain() }
+        val uniqueToInsert = IcsConverter.dedupeAgainstExisting(parsed, existing)
+        for (ev in uniqueToInsert) {
             saveEvent(ev)
         }
-        parsed.size
+        uniqueToInsert.size
     }
 
     override suspend fun exportMonthToPdf(yearMonth: YearMonth): ByteArray {
@@ -593,17 +638,14 @@ class CalendarRepositoryImpl @Inject constructor(
 
     override suspend fun rescheduleAllReminders() {
         val cats = categoryDao.getAllOnce().associateBy { it.id }
-        val events = eventDao.getAllEventsOnce()
-        for (details in events) {
+        val events = eventDao.getAllEventsOnce().map { details ->
             val domain = details.toDomain()
             val catName = cats[domain.categoryId]?.name ?: "Personal"
-            reminderScheduler.cancelEventReminders(domain.id)
-            reminderScheduler.scheduleEventReminders(domain, catName)
+            domain to catName
         }
-        val tasks = taskDao.getAllTasksOnce()
-        for (t in tasks) {
-            val domainTask = t.toDomain(cats[t.categoryId]?.colorArgb ?: 0xFF3949AB)
-            reminderScheduler.scheduleTaskReminder(domainTask)
+        val tasks = taskDao.getAllTasksOnce().map { t ->
+            t.toDomain(cats[t.categoryId]?.colorArgb ?: 0xFF3949AB)
         }
+        reminderScheduler.rescheduleAllBounded(events, tasks)
     }
 }
