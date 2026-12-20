@@ -46,14 +46,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sagor.chrono.BuildConfig
 import dev.sagor.chrono.R
 import dev.sagor.chrono.domain.calendar.SecondaryCalendarConverter
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.EventOccurrence
 import dev.sagor.chrono.ui.agenda.AgendaScreen
 import dev.sagor.chrono.ui.cultural.BanglaCalendarScreen
@@ -70,7 +73,6 @@ import dev.sagor.chrono.ui.world.WorldCalendarsScreen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private object ChronoDestinations {
@@ -163,9 +165,11 @@ fun ChronoAppShell(
         }
     }
 
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
     val today = remember { LocalDate.now() }
-    val todayEnglish = remember(today) {
-        today.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+    val todayEnglish = remember(today, locale) {
+        LocalizedFormat.dateMedium(today, locale)
     }
     val todayBangla = remember(today) { SecondaryCalendarConverter.toBangla(today) }
     val todayHijri = remember(today) { SecondaryCalendarConverter.toHijri(today) }
@@ -207,7 +211,7 @@ fun ChronoAppShell(
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.ic_chrono_foreground),
-                                    contentDescription = "Chrono logo",
+                                    contentDescription = stringResource(R.string.chrono_logo_cd),
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(RoundedCornerShape(13.dp))
@@ -218,7 +222,7 @@ fun ChronoAppShell(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = "Chrono",
+                                            text = stringResource(R.string.app_name),
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -228,7 +232,7 @@ fun ChronoAppShell(
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                         ) {
                                             Text(
-                                                text = "v${BuildConfig.VERSION_NAME}",
+                                                text = "v${LocalizedFormat.digits(BuildConfig.VERSION_NAME, locale)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -237,9 +241,9 @@ fun ChronoAppShell(
                                         }
                                     }
                                     Text(
-                                        text = "Offline Multi-Calendar & Planner",
+                                        text = stringResource(R.string.drawer_tagline),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -248,10 +252,15 @@ fun ChronoAppShell(
 
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
                             ) {
+                                val hijriMonthDisplay = if (LocalizedFormat.isBangla(locale)) {
+                                    todayHijri.scriptMonthName
+                                } else {
+                                    todayHijri.monthName
+                                }
                                 Text(
-                                    text = "$todayEnglish • ${SecondaryCalendarConverter.toBanglaDigits(todayBangla.day)} ${todayBangla.scriptMonthName} • ${todayHijri.day} ${todayHijri.scriptMonthName}",
+                                    text = "$todayEnglish • ${LocalizedFormat.number(todayBangla.day, locale)} ${todayBangla.scriptMonthName} • ${LocalizedFormat.number(todayHijri.day, locale)} $hijriMonthDisplay",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -266,55 +275,55 @@ fun ChronoAppShell(
                     }
 
                     DrawerEntryItem(
-                        label = "Today Hub",
+                        label = stringResource(R.string.drawer_today_hub),
                         iconRes = ChronoIcons.Home,
                         selected = selectedDest == ChronoDestinations.DASHBOARD,
                         testTag = "drawer_home",
                         onClick = { navigateTo(ChronoDestinations.DASHBOARD) }
                     )
 
-                    DrawerSectionLabel("CALENDARS")
+                    DrawerSectionLabel(stringResource(R.string.drawer_section_calendars))
 
                     DrawerEntryItem(
-                        label = "English Calendar",
+                        label = stringResource(R.string.drawer_english_calendar),
                         iconRes = ChronoIcons.Calendar,
                         selected = selectedDest == ChronoDestinations.ENGLISH_CALENDAR,
                         testTag = "drawer_english",
                         onClick = { navigateTo(ChronoDestinations.ENGLISH_CALENDAR) }
                     )
                     DrawerEntryItem(
-                        label = "Full Month Grid",
+                        label = stringResource(R.string.drawer_full_month),
                         iconRes = ChronoIcons.Grid,
                         selected = selectedDest == ChronoDestinations.FULL_MONTH,
                         testTag = "drawer_full_month",
                         onClick = { navigateTo(ChronoDestinations.FULL_MONTH) }
                     )
                     DrawerEntryItem(
-                        label = "Agenda",
+                        label = stringResource(R.string.drawer_agenda),
                         iconRes = ChronoIcons.Document,
                         selected = selectedDest == ChronoDestinations.AGENDA,
                         testTag = "drawer_agenda",
                         onClick = { navigateTo(ChronoDestinations.AGENDA) }
                     )
                     DrawerEntryItem(
-                        label = "বাংলা Calendar",
+                        label = stringResource(R.string.drawer_bangla_calendar),
                         iconRes = ChronoIcons.Sun,
                         selected = selectedDest == ChronoDestinations.BANGLA_CALENDAR,
                         testTag = "drawer_bangla",
                         onClick = { navigateTo(ChronoDestinations.BANGLA_CALENDAR) }
                     )
                     DrawerEntryItem(
-                        label = "Arabic (Hijri)",
+                        label = stringResource(R.string.drawer_hijri_calendar),
                         iconRes = ChronoIcons.Moon,
                         selected = selectedDest == ChronoDestinations.HIJRI_CALENDAR,
                         testTag = "drawer_hijri",
                         onClick = { navigateTo(ChronoDestinations.HIJRI_CALENDAR) }
                     )
                     DrawerEntryItem(
-                        label = "World Calendars",
+                        label = stringResource(R.string.drawer_world_calendars),
                         iconRes = ChronoIcons.Global,
                         selected = selectedDest == ChronoDestinations.WORLD_CALENDARS,
-                        badge = "6 Systems",
+                        badge = stringResource(R.string.drawer_six_systems),
                         testTag = "drawer_world_calendars",
                         onClick = { navigateTo(ChronoDestinations.WORLD_CALENDARS) }
                     )
@@ -324,24 +333,24 @@ fun ChronoAppShell(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                     )
 
-                    DrawerSectionLabel("FEATURES & TOOLS")
+                    DrawerSectionLabel(stringResource(R.string.drawer_section_tools))
 
                     DrawerEntryItem(
-                        label = "Holidays & Moon",
+                        label = stringResource(R.string.drawer_holidays_moon),
                         iconRes = ChronoIcons.MagicStar,
                         selected = selectedDest == ChronoDestinations.HOLIDAYS_MOON,
                         testTag = "drawer_holidays_moon",
                         onClick = { navigateTo(ChronoDestinations.HOLIDAYS_MOON) }
                     )
                     DrawerEntryItem(
-                        label = "Date Calculator",
+                        label = stringResource(R.string.drawer_date_calculator),
                         iconRes = ChronoIcons.Calculator,
                         selected = selectedDest == ChronoDestinations.DATE_CALCULATOR,
                         testTag = "drawer_date_calc",
                         onClick = { navigateTo(ChronoDestinations.DATE_CALCULATOR) }
                     )
                     DrawerEntryItem(
-                        label = "Search Schedule",
+                        label = stringResource(R.string.drawer_search),
                         iconRes = ChronoIcons.Search,
                         selected = false,
                         testTag = "drawer_search",
@@ -351,7 +360,7 @@ fun ChronoAppShell(
                         }
                     )
                     DrawerEntryItem(
-                        label = "Home Widgets",
+                        label = stringResource(R.string.drawer_widgets),
                         iconRes = ChronoIcons.Widget,
                         selected = false,
                         testTag = "drawer_widgets",
@@ -361,7 +370,7 @@ fun ChronoAppShell(
                         }
                     )
                     DrawerEntryItem(
-                        label = "Categories",
+                        label = stringResource(R.string.drawer_categories),
                         iconRes = ChronoIcons.Palette,
                         selected = false,
                         testTag = "drawer_categories",
@@ -376,10 +385,10 @@ fun ChronoAppShell(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                     )
 
-                    DrawerSectionLabel("PREFERENCES")
+                    DrawerSectionLabel(stringResource(R.string.drawer_section_preferences))
 
                     DrawerEntryItem(
-                        label = "Settings",
+                        label = stringResource(R.string.drawer_settings),
                         iconRes = ChronoIcons.Settings,
                         selected = selectedDest == ChronoDestinations.SETTINGS,
                         testTag = "drawer_settings",

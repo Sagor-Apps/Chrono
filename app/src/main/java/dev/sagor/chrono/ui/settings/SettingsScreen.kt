@@ -98,9 +98,17 @@ fun SettingsScreen(
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    val locale = remember(config, prefs.appLanguage) {
-        val sysLocale = config.locales[0] ?: Locale.getDefault()
-        if (LocalizedFormat.isBangla(prefs.appLanguage, sysLocale)) Locale("bn") else Locale.ENGLISH
+    val locale = remember(config) {
+        config.locales[0] ?: Locale.getDefault()
+    }
+    val activeAppLanguage = remember(config) {
+        val tags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        when {
+            tags.isEmpty() -> AppLanguage.SYSTEM
+            tags.startsWith("bn", ignoreCase = true) -> AppLanguage.BANGLA
+            tags.startsWith("en", ignoreCase = true) -> AppLanguage.ENGLISH
+            else -> AppLanguage.SYSTEM
+        }
     }
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
@@ -250,8 +258,15 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Language Section
-            SettingsSectionCard(title = stringResource(R.string.settings_section_language), iconRes = ChronoIcons.Calendar) {
-                Text(stringResource(R.string.settings_language_label), style = MaterialTheme.typography.labelLarge)
+            SettingsSectionCard(title = stringResource(R.string.settings_section_language), iconRes = ChronoIcons.Global) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.settings_language_label), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = stringResource(R.string.settings_language_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -261,16 +276,38 @@ fun SettingsScreen(
                         AppLanguage.BANGLA to stringResource(R.string.settings_language_bn),
                         AppLanguage.ENGLISH to stringResource(R.string.settings_language_en)
                     ).forEach { (lang, label) ->
+                        val isSelected = activeAppLanguage == lang
                         FilterChip(
-                            selected = prefs.appLanguage == lang,
-                            onClick = {
-                                viewModel.setAppLanguage(lang)
-                                val locales = if (lang.tag.isEmpty()) {
-                                    LocaleListCompat.getEmptyLocaleList()
-                                } else {
-                                    LocaleListCompat.forLanguageTags(lang.tag)
+                            selected = isSelected,
+                            leadingIcon = if (isSelected) {
+                                {
+                                    SaxIcon(
+                                        resId = ChronoIcons.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
-                                AppCompatDelegate.setApplicationLocales(locales)
+                            } else null,
+                            onClick = {
+                                if (activeAppLanguage == lang) return@FilterChip
+                                viewModel.setAppLanguage(lang) {
+                                    val targetTag = lang.tag
+                                    val currentTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+                                    val matches = if (targetTag.isEmpty()) {
+                                        currentTags.isEmpty()
+                                    } else {
+                                        currentTags.equals(targetTag, ignoreCase = true) ||
+                                            currentTags.startsWith("$targetTag-", ignoreCase = true)
+                                    }
+                                    if (!matches) {
+                                        val locales = if (targetTag.isEmpty()) {
+                                            LocaleListCompat.getEmptyLocaleList()
+                                        } else {
+                                            LocaleListCompat.forLanguageTags(targetTag)
+                                        }
+                                        AppCompatDelegate.setApplicationLocales(locales)
+                                    }
+                                }
                             },
                             label = { Text(label) },
                             modifier = Modifier.testTag("lang_chip_${lang.name.lowercase()}")
@@ -287,10 +324,16 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ThemeMode.entries.forEach { mode ->
+                        val modeLabel = when (mode) {
+                            ThemeMode.SYSTEM -> stringResource(R.string.theme_system)
+                            ThemeMode.LIGHT -> stringResource(R.string.theme_light)
+                            ThemeMode.DARK -> stringResource(R.string.theme_dark)
+                            ThemeMode.AMOLED -> stringResource(R.string.theme_amoled)
+                        }
                         FilterChip(
                             selected = prefs.themeMode == mode,
                             onClick = { viewModel.setThemeMode(mode) },
-                            label = { Text(mode.displayName) },
+                            label = { Text(modeLabel) },
                             modifier = Modifier.testTag("theme_chip_${mode.name.lowercase()}")
                         )
                     }
@@ -318,34 +361,42 @@ fun SettingsScreen(
                 }
 
                 Text(stringResource(R.string.settings_accent_palette), style = MaterialTheme.typography.labelLarge)
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     AccentPreset.entries.forEach { preset ->
                         val selected = prefs.accentPreset == preset
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Color(preset.primaryArgb))
-                                .then(
-                                    if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                    else Modifier
-                                )
                                 .clickable {
                                     viewModel.setUseDynamicColor(false)
                                     viewModel.setAccentPreset(preset)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (selected) {
-                                SaxIcon(
-                                    resId = ChronoIcons.Check,
-                                    contentDescription = preset.displayName,
-                                    tint = Color(preset.primaryArgb).contrastingForeground(),
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(preset.primaryArgb))
+                                    .then(
+                                        if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                        else Modifier
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    SaxIcon(
+                                        resId = ChronoIcons.Check,
+                                        contentDescription = preset.displayName,
+                                        tint = Color(preset.primaryArgb).contrastingForeground(),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -466,10 +517,15 @@ fun SettingsScreen(
                 Text(stringResource(R.string.settings_secondary_calendar), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryCalendarType.entries.forEach { type ->
+                        val secLabel = when (type) {
+                            SecondaryCalendarType.NONE -> stringResource(R.string.secondary_cal_none)
+                            SecondaryCalendarType.BANGLA -> stringResource(R.string.secondary_cal_bangla)
+                            SecondaryCalendarType.HIJRI -> stringResource(R.string.secondary_cal_hijri)
+                        }
                         FilterChip(
                             selected = prefs.secondaryCalendar == type,
                             onClick = { viewModel.setSecondaryCalendar(type) },
-                            label = { Text(type.displayName) }
+                            label = { Text(secLabel) }
                         )
                     }
                 }
@@ -584,7 +640,13 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf(-1 to "None", 0 to "At time", 10 to "10 min", 30 to "30 min", 60 to "1 hour").forEach { (mins, label) ->
+                    listOf(
+                        -1 to stringResource(R.string.reminder_none),
+                        0 to stringResource(R.string.reminder_at_time),
+                        10 to stringResource(R.string.reminder_10m),
+                        30 to stringResource(R.string.reminder_30m),
+                        60 to stringResource(R.string.reminder_1h)
+                    ).forEach { (mins, label) ->
                         FilterChip(
                             selected = prefs.defaultReminderMinutes == mins,
                             onClick = { viewModel.setDefaultReminderMinutes(mins) },

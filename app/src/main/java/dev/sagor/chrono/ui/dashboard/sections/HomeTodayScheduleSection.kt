@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -19,16 +17,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.sagor.chrono.R
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.CalendarTask
 import dev.sagor.chrono.domain.model.EventOccurrence
 import dev.sagor.chrono.ui.components.GlassCard
 import dev.sagor.chrono.ui.home.components.EventAgendaCard
 import dev.sagor.chrono.ui.home.components.TaskAgendaCard
+import java.util.Locale
 
 @Composable
 fun HomeTodayScheduleSection(
@@ -44,6 +48,9 @@ fun HomeTodayScheduleSection(
     onRescheduleTaskTomorrow: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
+
     val progress by animateFloatAsState(
         targetValue = if (totalCount > 0) (doneCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) else 0f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
@@ -66,7 +73,7 @@ fun HomeTodayScheduleSection(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "আজকের সূচি",
+                    text = stringResource(R.string.todays_schedule),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -86,7 +93,11 @@ fun HomeTodayScheduleSection(
                             )
                         }
                         Text(
-                            text = "${toBanglaDigits(doneCount)}/${toBanglaDigits(totalCount)} শেষ",
+                            text = stringResource(
+                                R.string.home_schedule_done_fmt,
+                                LocalizedFormat.number(doneCount, locale),
+                                LocalizedFormat.number(totalCount, locale)
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -100,7 +111,7 @@ fun HomeTodayScheduleSection(
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Text(
-                    text = "ক্যালেন্ডার",
+                    text = stringResource(R.string.home_calendar_btn),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -121,7 +132,7 @@ fun HomeTodayScheduleSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "আজকের জন্য কোনো ইভেন্ট বা কাজ নেই।",
+                        text = stringResource(R.string.home_schedule_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

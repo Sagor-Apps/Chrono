@@ -16,16 +16,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.sagor.chrono.domain.calendar.SecondaryCalendarConverter
+import dev.sagor.chrono.R
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.ui.dashboard.DayStripSummary
 import java.time.LocalDate
+import java.util.Locale
 
 @Composable
 fun HomeNext7DaysSection(
@@ -35,6 +40,9 @@ fun HomeNext7DaysSection(
 ) {
     if (days.isEmpty()) return
 
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -42,7 +50,7 @@ fun HomeNext7DaysSection(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "পরবর্তী ৭ দিন",
+            text = stringResource(R.string.home_next_7_days),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
@@ -87,13 +95,13 @@ fun HomeNext7DaysSection(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = SecondaryCalendarConverter.getBanglaWeekdayShort(day.date.dayOfWeek),
+                            text = LocalizedFormat.weekdayName(day.date.dayOfWeek, locale, short = true),
                             style = MaterialTheme.typography.labelSmall,
                             color = fgColor.copy(alpha = if (day.isToday) 0.9f else 0.72f),
                             maxLines = 1
                         )
                         Text(
-                            text = toBanglaDigits(day.date.dayOfMonth),
+                            text = LocalizedFormat.number(day.date.dayOfMonth, locale),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = fgColor

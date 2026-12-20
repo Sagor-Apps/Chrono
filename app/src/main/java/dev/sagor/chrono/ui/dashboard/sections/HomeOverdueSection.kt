@@ -1,7 +1,6 @@
 package dev.sagor.chrono.ui.dashboard.sections
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,13 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sagor.chrono.R
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.CalendarTask
 import dev.sagor.chrono.ui.components.GlassCard
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -47,8 +49,9 @@ fun HomeOverdueSection(
 ) {
     if (overdueTasks.isEmpty()) return
 
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
     var expanded by remember { mutableStateOf(false) }
-    val dateFmt = remember { DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()) }
     val visibleTasks = if (expanded) overdueTasks else overdueTasks.take(3)
 
     GlassCard(
@@ -75,7 +78,7 @@ fun HomeOverdueSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "বকেয়া কাজ",
+                        text = stringResource(R.string.home_overdue_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -85,7 +88,7 @@ fun HomeOverdueSection(
                         color = MaterialTheme.colorScheme.error
                     ) {
                         Text(
-                            text = toBanglaDigits(overdueTasks.size),
+                            text = LocalizedFormat.number(overdueTasks.size, locale),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onError,
@@ -101,7 +104,14 @@ fun HomeOverdueSection(
                         modifier = Modifier.testTag("overdue_see_all_btn")
                     ) {
                         Text(
-                            text = if (expanded) "সব দেখুন" else "সব দেখুন (${toBanglaDigits(overdueTasks.size)})",
+                            text = if (expanded) {
+                                stringResource(R.string.home_see_all)
+                            } else {
+                                stringResource(
+                                    R.string.home_see_all_count_fmt,
+                                    LocalizedFormat.number(overdueTasks.size, locale)
+                                )
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.error
@@ -145,7 +155,7 @@ fun HomeOverdueSection(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = task.dueDate.format(dateFmt),
+                                text = LocalizedFormat.dateShort(task.dueDate, locale),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -158,7 +168,7 @@ fun HomeOverdueSection(
                             modifier = Modifier.testTag("overdue_tomorrow_${task.id}")
                         ) {
                             Text(
-                                text = "কাল করব",
+                                text = stringResource(R.string.home_move_tomorrow),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,

@@ -43,13 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.sagor.chrono.domain.calendar.CalendarMath
+import dev.sagor.chrono.R
 import dev.sagor.chrono.domain.calendar.SecondaryCalendarConverter
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.RecurrenceFrequency
 import dev.sagor.chrono.domain.parser.QuickAddDraft
 import dev.sagor.chrono.domain.parser.QuickAddParser
@@ -58,7 +61,6 @@ import dev.sagor.chrono.ui.theme.SaxIcon
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,7 +82,7 @@ fun HomeTopBar(
             ) {
                 SaxIcon(
                     resId = ChronoIcons.Menu,
-                    contentDescription = "মেনু খুলুন",
+                    contentDescription = stringResource(R.string.open_drawer_cd),
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(22.dp)
                 )
@@ -88,7 +90,7 @@ fun HomeTopBar(
         },
         title = {
             Text(
-                text = "Chrono Today",
+                text = stringResource(R.string.home_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -103,7 +105,7 @@ fun HomeTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
-                    contentDescription = "অনুসন্ধান",
+                    contentDescription = stringResource(R.string.action_search),
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -113,7 +115,7 @@ fun HomeTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
-                    contentDescription = "সেটিংস",
+                    contentDescription = stringResource(R.string.settings_title),
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -124,7 +126,7 @@ fun HomeTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = "আরও অপশন",
+                        contentDescription = stringResource(R.string.action_more_options),
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
@@ -133,7 +135,7 @@ fun HomeTopBar(
                     onDismissRequest = { menuExpanded = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("হোম সাজান (Customize)") },
+                        text = { Text(stringResource(R.string.menu_customize_home)) },
                         onClick = {
                             menuExpanded = false
                             onOpenCustomize()
@@ -155,14 +157,15 @@ fun GreetingAndQuickAddSection(
     onSubmitDraft: (QuickAddDraft) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val greeting = remember(currentDateTime.hour) {
-        when (currentDateTime.hour) {
-            in 5..11 -> "সুপ্রভাত"
-            in 12..16 -> "শুভ অপরাহ্ন"
-            in 17..20 -> "শুভ সন্ধ্যা"
-            else -> "শুভ রাত্রি"
-        }
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
+    val greetingRes = when (currentDateTime.hour) {
+        in 5..11 -> R.string.greeting_morning
+        in 12..16 -> R.string.greeting_afternoon
+        in 17..20 -> R.string.greeting_evening
+        else -> R.string.greeting_night
     }
+    val greeting = stringResource(greetingRes)
 
     val draft = remember(query, currentDateTime.toLocalDate(), currentDateTime.hour) {
         if (query.isBlank()) null else QuickAddParser.parse(query, currentDateTime)
@@ -170,7 +173,7 @@ fun GreetingAndQuickAddSection(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -188,7 +191,7 @@ fun GreetingAndQuickAddSection(
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Text(
-                    text = CalendarMath.formatTime(currentDateTime.toLocalTime(), is24Hour),
+                    text = LocalizedFormat.time(currentDateTime.toLocalTime(), is24Hour, locale),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -228,7 +231,7 @@ fun GreetingAndQuickAddSection(
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
-                            text = "লিখুন: কাল বিকাল ৫টায় মিটিং…",
+                            text = stringResource(R.string.smart_quick_add_placeholder),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -261,7 +264,7 @@ fun GreetingAndQuickAddSection(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "মুছে ফেলুন",
+                            contentDescription = stringResource(R.string.action_clear),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -274,7 +277,7 @@ fun GreetingAndQuickAddSection(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = "প্রিভিউ ও সংরক্ষণ",
+                            contentDescription = stringResource(R.string.action_preview_save),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -284,20 +287,22 @@ fun GreetingAndQuickAddSection(
 
         AnimatedVisibility(visible = draft != null && draft.title.isNotBlank()) {
             draft?.let { parsed ->
-                val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()) }
                 val today = currentDateTime.toLocalDate()
                 val dateLabel = when (parsed.date) {
-                    today -> "আজ"
-                    today.plusDays(1) -> "কাল"
-                    today.plusDays(2) -> "পরশু"
-                    else -> parsed.date.format(dateFmt)
+                    today -> stringResource(R.string.relative_today)
+                    today.plusDays(1) -> stringResource(R.string.relative_tomorrow)
+                    else -> LocalizedFormat.dateMedium(parsed.date, locale)
                 }
                 val timeLabel = if (parsed.isAllDay) {
-                    "সারাদিন"
+                    stringResource(R.string.all_day)
                 } else {
-                    val start = CalendarMath.formatTime(parsed.startTime ?: LocalTime.NOON, is24Hour)
-                    val end = CalendarMath.formatTime(parsed.endTime ?: LocalTime.NOON, is24Hour)
-                    if (parsed.isMidnightNextDay) "$start (পরের দিন রাত ১২টা)" else "$start – $end"
+                    val start = LocalizedFormat.time(parsed.startTime ?: LocalTime.NOON, is24Hour, locale)
+                    val end = LocalizedFormat.time(parsed.endTime ?: LocalTime.NOON, is24Hour, locale)
+                    if (parsed.isMidnightNextDay) {
+                        stringResource(R.string.quick_add_midnight_fmt, start)
+                    } else {
+                        "$start – $end"
+                    }
                 }
 
                 Row(
@@ -307,7 +312,9 @@ fun GreetingAndQuickAddSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     PreviewChip(
-                        label = if (parsed.isTask) "কাজ: ${parsed.title}" else parsed.title,
+                        label = if (parsed.isTask) {
+                            stringResource(R.string.quick_add_task_prefix_fmt, parsed.title)
+                        } else parsed.title,
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         onClick = { onSubmitDraft(parsed) }
@@ -326,7 +333,7 @@ fun GreetingAndQuickAddSection(
                     )
                     if (parsed.isBirthdayOrAnniversary) {
                         PreviewChip(
-                            label = "জন্মদিন / বার্ষিকী",
+                            label = stringResource(R.string.quick_add_birthday_label),
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             onClick = { onSubmitDraft(parsed) }
@@ -334,10 +341,10 @@ fun GreetingAndQuickAddSection(
                     }
                     if (parsed.suggestedRecurrence != RecurrenceFrequency.NONE) {
                         val recLabel = when (parsed.suggestedRecurrence) {
-                            RecurrenceFrequency.DAILY -> "প্রতিদিন"
-                            RecurrenceFrequency.WEEKLY -> "প্রতি সপ্তাহে"
-                            RecurrenceFrequency.MONTHLY -> "প্রতি মাসে"
-                            RecurrenceFrequency.YEARLY -> "প্রতি বছর"
+                            RecurrenceFrequency.DAILY -> stringResource(R.string.recurrence_daily)
+                            RecurrenceFrequency.WEEKLY -> stringResource(R.string.recurrence_weekly)
+                            RecurrenceFrequency.MONTHLY -> stringResource(R.string.recurrence_monthly)
+                            RecurrenceFrequency.YEARLY -> stringResource(R.string.recurrence_yearly)
                             else -> parsed.suggestedRecurrence.displayName
                         }
                         PreviewChip(
@@ -379,11 +386,18 @@ private fun PreviewChip(
 
 internal fun toBanglaDigits(value: Int): String = SecondaryCalendarConverter.toBanglaDigits(value)
 internal fun toBanglaDigits(value: Long): String = SecondaryCalendarConverter.toBanglaDigits(value.toInt())
-internal fun formatRelativeDateLabel(today: LocalDate, target: LocalDate): String {
+
+@Composable
+internal fun rememberRelativeDateLabel(today: LocalDate, target: LocalDate, locale: Locale): String {
     val diff = java.time.temporal.ChronoUnit.DAYS.between(today, target)
     return when (diff) {
-        0L -> "আজ"
-        1L -> "কাল"
-        else -> "${toBanglaDigits(diff)} দিন পর"
+        0L -> stringResource(R.string.relative_today)
+        1L -> stringResource(R.string.relative_tomorrow)
+        -1L -> stringResource(R.string.relative_yesterday)
+        else -> if (diff > 1L) {
+            stringResource(R.string.relative_in_days_fmt, LocalizedFormat.number(diff, locale))
+        } else {
+            stringResource(R.string.relative_days_ago_fmt, LocalizedFormat.number(-diff, locale))
+        }
     }
 }

@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import androidx.compose.ui.platform.LocalConfiguration
 import dev.sagor.chrono.domain.format.LocalizedFormat
 import androidx.compose.animation.core.tween
@@ -27,7 +26,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.sagor.chrono.domain.model.ThemeMode
-import dev.sagor.chrono.domain.model.UserPreferences
 import dev.sagor.chrono.domain.repository.CalendarRepository
 import dev.sagor.chrono.ui.components.GlassBackdrop
 import dev.sagor.chrono.ui.dashboard.HomeCustomizeScreen
@@ -67,9 +65,10 @@ class MainActivity : AppCompatActivity() {
         pendingDeepLinkIntent = intent
 
         setContent {
-            val prefs by repository.preferences.collectAsStateWithLifecycle(
-                initialValue = UserPreferences()
+            val loadedPrefs by repository.preferences.collectAsStateWithLifecycle(
+                initialValue = null
             )
+            val prefs = loadedPrefs ?: return@setContent
             val systemDark = isSystemInDarkTheme()
             val isDark = when (prefs.themeMode) {
                 ThemeMode.SYSTEM -> systemDark
@@ -99,25 +98,22 @@ class MainActivity : AppCompatActivity() {
             }
 
             val config = LocalConfiguration.current
-            val systemLocale = config.locales[0] ?: java.util.Locale.getDefault()
-            val isBangla = LocalizedFormat.isBangla(prefs.appLanguage, systemLocale)
+            val activeLocale = config.locales[0] ?: java.util.Locale.getDefault()
+            val isBangla = LocalizedFormat.isBangla(activeLocale)
 
-            LaunchedEffect(prefs.appLanguage) {
-                val targetTag = prefs.appLanguage.tag
-                val currentTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-                val matches = if (targetTag.isEmpty()) {
-                    currentTags.isEmpty()
-                } else {
-                    currentTags.equals(targetTag, ignoreCase = true) ||
-                        currentTags.startsWith("$targetTag-", ignoreCase = true)
+            // One-way sync: AppCompatDelegate is the single source of truth for per-app locale.
+            // Never call AppCompatDelegate.setApplicationLocales() here, otherwise initial default
+            // DataStore values or system locale changes trigger an infinite recreate flicker loop.
+            LaunchedEffect(Unit) {
+                val appTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+                val resolvedLanguage = when {
+                    appTags.isEmpty() -> dev.sagor.chrono.domain.model.AppLanguage.SYSTEM
+                    appTags.startsWith("bn", ignoreCase = true) -> dev.sagor.chrono.domain.model.AppLanguage.BANGLA
+                    appTags.startsWith("en", ignoreCase = true) -> dev.sagor.chrono.domain.model.AppLanguage.ENGLISH
+                    else -> dev.sagor.chrono.domain.model.AppLanguage.SYSTEM
                 }
-                if (!matches) {
-                    val locales = if (targetTag.isEmpty()) {
-                        LocaleListCompat.getEmptyLocaleList()
-                    } else {
-                        LocaleListCompat.forLanguageTags(targetTag)
-                    }
-                    AppCompatDelegate.setApplicationLocales(locales)
+                if (prefs.appLanguage != resolvedLanguage) {
+                    repository.updatePreferences { it.copy(appLanguage = resolvedLanguage) }
                 }
             }
 

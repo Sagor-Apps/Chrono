@@ -25,11 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.sagor.chrono.domain.calendar.CalendarMath
+import dev.sagor.chrono.R
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.CalendarTask
 import dev.sagor.chrono.domain.model.EventOccurrence
 import dev.sagor.chrono.ui.components.GlassCard
@@ -40,7 +43,6 @@ import dev.sagor.chrono.ui.theme.readableOnSurface
 import java.time.Duration
 import java.time.LocalTime
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -58,7 +60,8 @@ fun HomeHighlightSection(
     val hasTodayActivity = todayOccurrences.isNotEmpty() || todayTasks.isNotEmpty()
     if (countdownOccurrence == null && !hasTodayActivity) return
 
-    val shortDateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()) }
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -66,7 +69,7 @@ fun HomeHighlightSection(
     ) {
         countdownOccurrence?.let { occ ->
             val nowZdt = ZonedDateTime.now()
-            val countdownBadge = remember(occ, currentTime) { formatCountdownBadge(nowZdt, occ) }
+            val countdownBadge = rememberCountdownBadge(nowZdt, occ, locale)
             val isDark = MaterialTheme.colorScheme.background.isDarkBackground()
             val catColor = Color(occ.categoryColorArgb)
             val readableCatColor = catColor.readableOnSurface(isDark)
@@ -74,7 +77,7 @@ fun HomeHighlightSection(
             GlassCard(
                 shape = RoundedCornerShape(22.dp),
                 tintColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                alpha = 0.90f,
+                alpha = 0.92f,
                 onClick = { onOpenEventDetail(occ) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -96,7 +99,7 @@ fun HomeHighlightSection(
                     ) {
                         SaxIcon(
                             resId = ChronoIcons.Countdown,
-                            contentDescription = "ইভেন্ট কাউন্টডাউন",
+                            contentDescription = stringResource(R.string.home_countdown_label),
                             tint = readableCatColor,
                             modifier = Modifier.size(22.dp)
                         )
@@ -106,7 +109,7 @@ fun HomeHighlightSection(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "ইভেন্ট কাউন্টডাউন",
+                            text = stringResource(R.string.home_countdown_label),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = readableCatColor
@@ -121,10 +124,10 @@ fun HomeHighlightSection(
                         )
                         Text(
                             text = buildString {
-                                append(occ.occurrenceDate.format(shortDateFormatter))
+                                append(LocalizedFormat.dateMedium(occ.occurrenceDate, locale))
                                 if (!occ.isAllDay) {
                                     append(" • ")
-                                    append(CalendarMath.formatTime(occ.startDateTime.toLocalTime(), is24Hour))
+                                    append(LocalizedFormat.time(occ.startDateTime.toLocalTime(), is24Hour, locale))
                                 }
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -177,14 +180,22 @@ fun HomeHighlightSection(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = if (nextUpOccurrence != null) "আজকের হাইলাইট" else "আজকের সারাংশ",
+                            text = if (nextUpOccurrence != null) {
+                                stringResource(R.string.home_today_highlight)
+                            } else {
+                                stringResource(R.string.home_today_summary)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
                             text = nextUpOccurrence?.title
-                                ?: "${toBanglaDigits(todayOccurrences.size)}টি ইভেন্ট • ${toBanglaDigits(totalTasks)}টি কাজ",
+                                ?: stringResource(
+                                    R.string.home_events_tasks_summary_fmt,
+                                    LocalizedFormat.number(todayOccurrences.size, locale),
+                                    LocalizedFormat.number(totalTasks, locale)
+                                ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -193,13 +204,20 @@ fun HomeHighlightSection(
                         )
                         Text(
                             text = nextUpOccurrence?.let { occ ->
-                                if (occ.isAllDay) "সারাদিন"
-                                else "${CalendarMath.formatTime(occ.startDateTime.toLocalTime(), is24Hour)} – " +
-                                    CalendarMath.formatTime(occ.endDateTime.toLocalTime(), is24Hour)
+                                if (occ.isAllDay) stringResource(R.string.all_day)
+                                else "${LocalizedFormat.time(occ.startDateTime.toLocalTime(), is24Hour, locale)} – " +
+                                    LocalizedFormat.time(occ.endDateTime.toLocalTime(), is24Hour, locale)
                             } ?: if (overdueCount > 0) {
-                                "${toBanglaDigits(overdueCount)}টি বকেয়া কাজ অপেক্ষমাণ"
+                                stringResource(
+                                    R.string.home_overdue_pending_fmt,
+                                    LocalizedFormat.number(overdueCount, locale)
+                                )
                             } else {
-                                "${toBanglaDigits(completedTasks)}/${toBanglaDigits(totalTasks)}টি কাজ শেষ"
+                                stringResource(
+                                    R.string.home_tasks_done_fmt,
+                                    LocalizedFormat.number(completedTasks, locale),
+                                    LocalizedFormat.number(totalTasks, locale)
+                                )
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -217,9 +235,12 @@ fun HomeHighlightSection(
                         )
                         Text(
                             text = if (totalTasks > 0) {
-                                "${toBanglaDigits(completedTasks)}/${toBanglaDigits(totalTasks)}"
+                                "${LocalizedFormat.number(completedTasks, locale)}/${LocalizedFormat.number(totalTasks, locale)}"
                             } else {
-                                "${toBanglaDigits(todayOccurrences.size)}টি"
+                                stringResource(
+                                    R.string.home_event_count_chip_fmt,
+                                    LocalizedFormat.number(todayOccurrences.size, locale)
+                                )
                             },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
@@ -232,16 +253,36 @@ fun HomeHighlightSection(
     }
 }
 
-private fun formatCountdownBadge(now: ZonedDateTime, occ: EventOccurrence): String {
-    if (!occ.startDateTime.isAfter(now)) return "এখন"
+@Composable
+private fun rememberCountdownBadge(now: ZonedDateTime, occ: EventOccurrence, locale: Locale): String {
+    if (!occ.startDateTime.isAfter(now)) return stringResource(R.string.home_countdown_now)
     val dur = Duration.between(now, occ.startDateTime)
     val totalHours = dur.toHours()
     val days = dur.toDays()
     val remHours = totalHours % 24
     val remMinutes = dur.toMinutes() % 60
     return when {
-        days > 0L -> if (remHours > 0L) "${toBanglaDigits(days)}দি ${toBanglaDigits(remHours)}ঘ" else "${toBanglaDigits(days)} দিন"
-        totalHours > 0L -> if (remMinutes > 0L) "${toBanglaDigits(totalHours)}ঘ ${toBanglaDigits(remMinutes)}মি" else "${toBanglaDigits(totalHours)} ঘণ্টা"
-        else -> "${toBanglaDigits(remMinutes.coerceAtLeast(1L))} মিনিট"
+        days > 0L -> if (remHours > 0L) {
+            stringResource(
+                R.string.home_countdown_days_hours_fmt,
+                LocalizedFormat.number(days, locale),
+                LocalizedFormat.number(remHours, locale)
+            )
+        } else {
+            stringResource(R.string.home_countdown_days_fmt, LocalizedFormat.number(days, locale))
+        }
+        totalHours > 0L -> if (remMinutes > 0L) {
+            stringResource(
+                R.string.home_countdown_hours_mins_fmt,
+                LocalizedFormat.number(totalHours, locale),
+                LocalizedFormat.number(remMinutes, locale)
+            )
+        } else {
+            stringResource(R.string.home_countdown_hours_fmt, LocalizedFormat.number(totalHours, locale))
+        }
+        else -> stringResource(
+            R.string.home_countdown_mins_fmt,
+            LocalizedFormat.number(remMinutes.coerceAtLeast(1L), locale)
+        )
     }
 }

@@ -27,17 +27,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sagor.chrono.R
 import dev.sagor.chrono.domain.calendar.SecondaryCalendarConverter
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.ui.components.GlassCard
 import dev.sagor.chrono.ui.theme.ChronoIcons
 import dev.sagor.chrono.ui.theme.SaxIcon
 import java.time.LocalDate
 import java.time.Year
-import java.time.format.DateTimeFormatter
 import java.time.temporal.WeekFields
 import java.util.Locale
 
@@ -51,23 +55,37 @@ fun HomeTripleDateHeroCard(
     onOpenFullMonth: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
+    val isBn = LocalizedFormat.isBangla(locale)
+
     val bangla = remember(today) { SecondaryCalendarConverter.toBangla(today) }
     val hijri = remember(today, hijriOffsetDays) { SecondaryCalendarConverter.toHijri(today, hijriOffsetDays) }
     val moon = remember(hijri) { SecondaryCalendarConverter.calculateMoonPhase(hijri.day) }
     val banglaSeason = remember(bangla) { SecondaryCalendarConverter.getBanglaSeason(bangla.monthNumber) }
     val banglaWeekday = remember(today) { SecondaryCalendarConverter.getBanglaWeekday(today.dayOfWeek) }
 
-    val weekdayFormatter = remember { DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()) }
-    val fullDateFormatter = remember { DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.getDefault()) }
+    val weekdayLabel = remember(today, locale) {
+        LocalizedFormat.weekdayName(today.dayOfWeek, locale, short = false)
+    }
+    val fullDateLabel = remember(today, locale) {
+        if (isBn) {
+            "${LocalizedFormat.number(today.dayOfMonth, locale)} ${LocalizedFormat.monthName(today.month, locale)} ${LocalizedFormat.number(today.year, locale)}"
+        } else {
+            "${LocalizedFormat.monthName(today.month, locale)} ${today.dayOfMonth}, ${today.year}"
+        }
+    }
 
     val dayOfYear = today.dayOfYear
     val daysInYear = if (Year.isLeap(today.year.toLong())) 366 else 365
     val yearProgress by animateFloatAsState(
         targetValue = dayOfYear.toFloat() / daysInYear.toFloat(),
-        animationSpec = tween(600),
+        animationSpec = tween(550),
         label = "year_progress"
     )
-    val weekNumber = remember(today) { today.get(WeekFields.of(Locale.getDefault()).weekOfWeekBasedYear()) }
+    val weekNumber = remember(today, locale) {
+        today.get(WeekFields.of(locale).weekOfWeekBasedYear())
+    }
 
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
@@ -76,7 +94,7 @@ fun HomeTripleDateHeroCard(
     GlassCard(
         shape = RoundedCornerShape(28.dp),
         tintColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        alpha = 0.92f,
+        alpha = 0.94f,
         onClick = onOpenCalendar,
         modifier = modifier
             .fillMaxWidth()
@@ -103,7 +121,7 @@ fun HomeTripleDateHeroCard(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "ENGLISH",
+                                text = stringResource(R.string.chip_english),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -111,26 +129,29 @@ fun HomeTripleDateHeroCard(
                             )
                         }
                         Text(
-                            text = today.format(weekdayFormatter),
+                            text = weekdayLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = today.format(fullDateFormatter),
+                        text = fullDateLabel,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "সপ্তাহ ${toBanglaDigits(weekNumber)}",
+                        text = LocalizedFormat.digits(stringResource(R.string.week_number_fmt, weekNumber), locale),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -145,12 +166,16 @@ fun HomeTripleDateHeroCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "দিন ${toBanglaDigits(dayOfYear)} / ${toBanglaDigits(daysInYear)}",
+                        text = stringResource(
+                            R.string.label_day_progress_fmt,
+                            LocalizedFormat.number(dayOfYear, locale),
+                            LocalizedFormat.number(daysInYear, locale)
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "${toBanglaDigits((yearProgress * 100).toInt())}% (${toBanglaDigits(today.year)})",
+                        text = "${LocalizedFormat.number((yearProgress * 100).toInt(), locale)}% (${LocalizedFormat.number(today.year, locale)})",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = primary
@@ -196,14 +221,14 @@ fun HomeTripleDateHeroCard(
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "বাংলা • BANGLA",
+                                text = stringResource(R.string.chip_bangla),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                         Text(
-                            text = "${toBanglaDigits(bangla.day)} ${bangla.scriptMonthName}",
+                            text = "${LocalizedFormat.number(bangla.day, locale)} ${if (isBn) bangla.scriptMonthName else bangla.monthName}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -211,14 +236,21 @@ fun HomeTripleDateHeroCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${toBanglaDigits(bangla.year)} বঙ্গাব্দ",
+                            text = stringResource(
+                                R.string.home_bangla_era_fmt,
+                                LocalizedFormat.number(bangla.year, locale)
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$banglaWeekday • ${banglaSeason.substringBefore(" (")}",
+                            text = if (isBn) {
+                                "$banglaWeekday • ${banglaSeason.substringBefore(" (")}"
+                            } else {
+                                banglaSeason.substringAfter("(", "").removeSuffix(")").ifBlank { banglaSeason }
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.92f),
@@ -253,14 +285,14 @@ fun HomeTripleDateHeroCard(
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "আরবি • HIJRI",
+                                text = stringResource(R.string.chip_hijri),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                         }
                         Text(
-                            text = "${toBanglaDigits(hijri.day)} ${hijri.scriptMonthName}",
+                            text = "${LocalizedFormat.number(hijri.day, locale)} ${if (isBn) hijri.scriptMonthName else hijri.monthName}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -268,14 +300,17 @@ fun HomeTripleDateHeroCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${hijri.monthName} • ${toBanglaDigits(hijri.year)} হি.",
+                            text = stringResource(
+                                R.string.home_hijri_era_fmt,
+                                LocalizedFormat.number(hijri.year, locale)
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${moon.name} (${toBanglaDigits(moon.illuminationPercent)}%)",
+                            text = "${moon.name} (${LocalizedFormat.number(moon.illuminationPercent, locale)}%)",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.92f),
@@ -293,9 +328,16 @@ fun HomeTripleDateHeroCard(
             ) {
                 Text(
                     text = if (moon.isWhiteDay) {
-                        "আইয়ামুল বীজ • ${toBanglaDigits(moon.illuminationPercent)}% আলো"
+                        stringResource(
+                            R.string.home_white_day_fmt,
+                            LocalizedFormat.number(moon.illuminationPercent, locale)
+                        )
                     } else {
-                        "চাঁদের দশা: ${moon.name} • ${toBanglaDigits(moon.illuminationPercent)}%"
+                        stringResource(
+                            R.string.home_moon_phase_fmt,
+                            moon.name,
+                            LocalizedFormat.number(moon.illuminationPercent, locale)
+                        )
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -311,11 +353,11 @@ fun HomeTripleDateHeroCard(
                     modifier = Modifier.testTag("hero_full_month_chip")
                 ) {
                     Text(
-                        text = "পূর্ণ মাস →",
+                        text = stringResource(R.string.home_full_month_btn),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -336,7 +378,7 @@ fun HomeQuickActionsRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         QuickActionTile(
-            label = "নতুন ইভেন্ট",
+            label = stringResource(R.string.action_new_event),
             iconRes = ChronoIcons.CalendarAdd,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
@@ -345,7 +387,7 @@ fun HomeQuickActionsRow(
             onClick = onNewEvent
         )
         QuickActionTile(
-            label = "নতুন কাজ",
+            label = stringResource(R.string.action_new_task),
             iconRes = ChronoIcons.TaskSquare,
             tint = MaterialTheme.colorScheme.secondary,
             modifier = Modifier
@@ -354,7 +396,7 @@ fun HomeQuickActionsRow(
             onClick = onNewTask
         )
         QuickActionTile(
-            label = "পূর্ণ মাস",
+            label = stringResource(R.string.action_full_month),
             iconRes = ChronoIcons.Grid,
             tint = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier
@@ -363,7 +405,7 @@ fun HomeQuickActionsRow(
             onClick = onOpenFullMonth
         )
         QuickActionTile(
-            label = "ফাঁকা সময়",
+            label = stringResource(R.string.action_free_time),
             iconRes = ChronoIcons.MagicStar,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
@@ -386,7 +428,7 @@ private fun QuickActionTile(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         tintColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        alpha = 0.88f,
+        alpha = 0.90f,
         onClick = onClick
     ) {
         Column(
@@ -400,7 +442,7 @@ private fun QuickActionTile(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(tint.copy(alpha = 0.16f)),
+                    .background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 SaxIcon(
@@ -415,6 +457,7 @@ private fun QuickActionTile(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

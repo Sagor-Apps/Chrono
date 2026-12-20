@@ -51,8 +51,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { repository.updatePreferences { it.copy(themeMode = mode) } }
     }
 
-    fun setAppLanguage(language: AppLanguage) {
-        viewModelScope.launch { repository.updatePreferences { it.copy(appLanguage = language) } }
+    fun setAppLanguage(language: AppLanguage, onPersisted: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.updatePreferences { it.copy(appLanguage = language) }
+            onPersisted()
+        }
     }
 
     fun setAccentPreset(preset: AccentPreset) {

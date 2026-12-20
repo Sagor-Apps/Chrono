@@ -17,21 +17,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.sagor.chrono.domain.calendar.CalendarMath
+import dev.sagor.chrono.R
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.CalendarTask
 import dev.sagor.chrono.domain.model.EventOccurrence
 import dev.sagor.chrono.ui.components.GlassCard
 import dev.sagor.chrono.ui.dashboard.BirthdayEntry
 import dev.sagor.chrono.ui.theme.isDarkBackground
 import dev.sagor.chrono.ui.theme.readableOnSurface
+import java.util.Locale
 
 private sealed interface TomorrowPreviewItem {
     data class Event(val occ: EventOccurrence) : TomorrowPreviewItem
@@ -48,6 +53,9 @@ fun HomeTomorrowSection(
     onOpenTomorrowInCalendar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
+
     val combined = buildList {
         tomorrowOccurrences.forEach { add(TomorrowPreviewItem.Event(it)) }
         tomorrowTasks.forEach { add(TomorrowPreviewItem.Task(it)) }
@@ -67,7 +75,7 @@ fun HomeTomorrowSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "আগামীকাল",
+                text = stringResource(R.string.home_tomorrow_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -79,7 +87,10 @@ fun HomeTomorrowSection(
                     color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Text(
-                        text = "আরও ${toBanglaDigits(remaining)} টি",
+                        text = stringResource(
+                            R.string.home_tomorrow_more_fmt,
+                            LocalizedFormat.number(remaining, locale)
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -96,7 +107,7 @@ fun HomeTomorrowSection(
         ) {
             if (combined.isEmpty()) {
                 Text(
-                    text = "আগামীকালের জন্য কিছু নেই",
+                    text = stringResource(R.string.home_tomorrow_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -143,8 +154,8 @@ fun HomeTomorrowSection(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = if (occ.isAllDay) "সারাদিন"
-                                            else CalendarMath.formatTime(occ.startDateTime.toLocalTime(), is24Hour),
+                                            text = if (occ.isAllDay) stringResource(R.string.all_day)
+                                            else LocalizedFormat.time(occ.startDateTime.toLocalTime(), is24Hour, locale),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -182,7 +193,7 @@ fun HomeTomorrowSection(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "কাজ",
+                                            text = stringResource(R.string.home_task_label),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -205,6 +216,8 @@ fun HomeBirthdaysSection(
 ) {
     if (birthdays.isEmpty()) return
     val isDark = MaterialTheme.colorScheme.background.isDarkBackground()
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
 
     Column(
         modifier = modifier
@@ -213,7 +226,7 @@ fun HomeBirthdaysSection(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "জন্মদিন ও বার্ষিকী",
+            text = stringResource(R.string.home_birthdays_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
@@ -233,9 +246,12 @@ fun HomeBirthdaysSection(
                     val catColor = Color(occ.categoryColorArgb)
                     val readableColor = catColor.readableOnSurface(isDark)
                     val dayText = when (entry.daysUntil) {
-                        0L -> "আজ"
-                        1L -> "কাল"
-                        else -> "${toBanglaDigits(entry.daysUntil)} দিন পর"
+                        0L -> stringResource(R.string.relative_today)
+                        1L -> stringResource(R.string.relative_tomorrow)
+                        else -> stringResource(
+                            R.string.relative_in_days_fmt,
+                            LocalizedFormat.number(entry.daysUntil, locale)
+                        )
                     }
 
                     Surface(
@@ -275,7 +291,10 @@ fun HomeBirthdaysSection(
                                 )
                                 if (entry.age != null) {
                                     Text(
-                                        text = "${toBanglaDigits(entry.age)} বছর",
+                                        text = stringResource(
+                                            R.string.home_age_years_fmt,
+                                            LocalizedFormat.number(entry.age, locale)
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = readableColor
                                     )

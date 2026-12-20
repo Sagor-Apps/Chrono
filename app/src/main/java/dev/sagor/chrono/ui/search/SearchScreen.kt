@@ -66,9 +66,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -79,7 +81,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.sagor.chrono.R
 import dev.sagor.chrono.domain.calendar.SecondaryCalendarConverter
+import dev.sagor.chrono.domain.format.LocalizedFormat
 import dev.sagor.chrono.domain.model.CalendarTask
 import dev.sagor.chrono.domain.model.EventOccurrence
 import dev.sagor.chrono.domain.model.SecondaryCalendarType
@@ -229,8 +233,9 @@ fun SearchScreen(
     val listState = rememberLazyListState()
     val isImeVisible = WindowInsets.isImeVisible
 
+    val config = LocalConfiguration.current
+    val locale = remember(config) { config.locales[0] ?: Locale.getDefault() }
     val today = remember { LocalDate.now() }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault()) }
 
     // Auto-focus search input on open
     LaunchedEffect(Unit) {
@@ -321,13 +326,13 @@ fun SearchScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.action_back)
                         )
                     }
                 },
                 title = {
                     Text(
-                        text = "Search & Agenda",
+                        text = stringResource(R.string.search_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -373,7 +378,7 @@ fun SearchScreen(
                     ) {
                         if (query.isEmpty()) {
                             Text(
-                                text = "Search events, tasks, agenda…",
+                                text = stringResource(R.string.search_placeholder),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                 maxLines = 1,
@@ -416,7 +421,7 @@ fun SearchScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = stringResource(R.string.search_clear_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -439,10 +444,10 @@ fun SearchScreen(
 
             // Consistent Filter Chips Row (full-width scrollable with proper end padding)
             val chipOptions = listOf(
-                Triple(SearchFilter.ALL, "All ($allCount)", "filter_chip_all"),
-                Triple(SearchFilter.AGENDA, "Agenda ($agendaCount)", "filter_chip_agenda"),
-                Triple(SearchFilter.EVENTS, "Events ($eventsCount)", "filter_chip_events"),
-                Triple(SearchFilter.TASKS, "Tasks ($tasksCount)", "filter_chip_tasks")
+                Triple(SearchFilter.ALL, stringResource(R.string.search_filter_all_fmt, LocalizedFormat.number(allCount, locale)), "filter_chip_all"),
+                Triple(SearchFilter.AGENDA, stringResource(R.string.search_filter_agenda_fmt, LocalizedFormat.number(agendaCount, locale)), "filter_chip_agenda"),
+                Triple(SearchFilter.EVENTS, stringResource(R.string.search_filter_events_fmt, LocalizedFormat.number(eventsCount, locale)), "filter_chip_events"),
+                Triple(SearchFilter.TASKS, stringResource(R.string.search_filter_tasks_fmt, LocalizedFormat.number(tasksCount, locale)), "filter_chip_tasks")
             )
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -519,7 +524,7 @@ fun SearchScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Recent Searches",
+                                        text = stringResource(R.string.search_recent_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onBackground
@@ -530,7 +535,7 @@ fun SearchScreen(
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = "Clear",
+                                        text = stringResource(R.string.action_clear),
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }
@@ -561,10 +566,10 @@ fun SearchScreen(
                                             )
                                             Icon(
                                                 imageVector = Icons.Rounded.Close,
-                                                contentDescription = "Remove $term",
+                                                contentDescription = stringResource(R.string.search_remove_term_cd, term),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier
-                                                    .size(15.dp)
+                                                    .size(16.dp)
                                                     .clip(CircleShape)
                                                     .clickable { viewModel.removeRecentSearch(term) }
                                             )
@@ -590,11 +595,11 @@ fun SearchScreen(
                 } else {
                     item(key = "results_summary_banner") {
                         val sectionTitle = when {
-                            !isBlankQuery -> "Search Results"
-                            filter == SearchFilter.AGENDA -> "Upcoming Agenda"
-                            filter == SearchFilter.EVENTS -> "Upcoming Events"
-                            filter == SearchFilter.TASKS -> "Upcoming Tasks"
-                            else -> "Upcoming Agenda"
+                            !isBlankQuery -> stringResource(R.string.search_results_title)
+                            filter == SearchFilter.AGENDA -> stringResource(R.string.search_upcoming_agenda)
+                            filter == SearchFilter.EVENTS -> stringResource(R.string.search_upcoming_events)
+                            filter == SearchFilter.TASKS -> stringResource(R.string.search_upcoming_tasks)
+                            else -> stringResource(R.string.search_upcoming_agenda)
                         }
                         val shownTotal = groupedResults.sumOf { it.events.size + it.tasks.size }
                         Row(
@@ -615,7 +620,7 @@ fun SearchScreen(
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
-                                    text = shownTotal.toString(),
+                                    text = LocalizedFormat.number(shownTotal, locale),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -630,7 +635,7 @@ fun SearchScreen(
                             SearchDateHeader(
                                 date = group.date,
                                 today = today,
-                                dateFormatter = dateFormatter,
+                                locale = locale,
                                 itemCount = group.events.size + group.tasks.size
                             )
                         }
@@ -704,7 +709,7 @@ fun SearchScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = hDate.format(dateFormatter),
+                    text = LocalizedFormat.dateFull(hDate, locale),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -734,10 +739,10 @@ fun SearchScreen(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Add Event on This Date")
+                        Text(stringResource(R.string.search_add_event_date))
                     }
                     TextButton(onClick = { selectedHoliday = null }) {
-                        Text("Close")
+                        Text(stringResource(R.string.action_close))
                     }
                 }
             }
@@ -749,16 +754,16 @@ fun SearchScreen(
 private fun SearchDateHeader(
     date: LocalDate,
     today: LocalDate,
-    dateFormatter: DateTimeFormatter,
+    locale: Locale,
     itemCount: Int
 ) {
     val dayDelta = ChronoUnit.DAYS.between(today, date)
     val relativeHint = when {
-        dayDelta == 0L -> "Today"
-        dayDelta == 1L -> "Tomorrow"
-        dayDelta == -1L -> "Yesterday"
-        dayDelta > 1L -> "In $dayDelta days"
-        else -> "${-dayDelta} days ago"
+        dayDelta == 0L -> stringResource(R.string.relative_today)
+        dayDelta == 1L -> stringResource(R.string.relative_tomorrow)
+        dayDelta == -1L -> stringResource(R.string.relative_yesterday)
+        dayDelta > 1L -> stringResource(R.string.relative_in_days_fmt, LocalizedFormat.number(dayDelta, locale))
+        else -> stringResource(R.string.relative_days_ago_fmt, LocalizedFormat.number(-dayDelta, locale))
     }
 
     Row(
@@ -774,7 +779,7 @@ private fun SearchDateHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = date.format(dateFormatter),
+                text = LocalizedFormat.dateFull(date, locale),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = if (dayDelta == 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
@@ -807,7 +812,7 @@ private fun SearchDateHeader(
             color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Text(
-                text = itemCount.toString(),
+                text = LocalizedFormat.number(itemCount, locale),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -854,9 +859,9 @@ private fun SearchEmptyStateCard(
             }
             Text(
                 text = if (filter == SearchFilter.TASKS && isBlankQuery) {
-                    "No tasks found"
+                    stringResource(R.string.search_empty_tasks)
                 } else {
-                    "No events found"
+                    stringResource(R.string.search_empty_events)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -866,12 +871,12 @@ private fun SearchEmptyStateCard(
             Text(
                 text = if (isBlankQuery) {
                     when (filter) {
-                        SearchFilter.TASKS -> "Upcoming tasks you create will appear here."
-                        SearchFilter.EVENTS -> "No upcoming events in this range."
-                        else -> "Type keywords to search events, tasks, notes, or locations."
+                        SearchFilter.TASKS -> stringResource(R.string.search_empty_tasks_hint)
+                        SearchFilter.EVENTS -> stringResource(R.string.search_empty_events_hint)
+                        else -> stringResource(R.string.search_empty_default_hint)
                     }
                 } else {
-                    "Nothing matched \"${query.trim()}\" under ${filter.label}."
+                    stringResource(R.string.search_empty_query_fmt, query.trim(), filter.label)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -879,7 +884,7 @@ private fun SearchEmptyStateCard(
             )
             if (onResetFilter != null) {
                 TextButton(onClick = onResetFilter) {
-                    Text("Show All")
+                    Text(stringResource(R.string.search_show_all))
                 }
             }
         }
