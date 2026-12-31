@@ -11,10 +11,19 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Flatten Chrono-main into root
+      - name: Flatten Chrono-main into root (merge, don't overwrite-fail)
         run: |
           shopt -s dotglob
-          mv Chrono-main/* .
+          for item in Chrono-main/*; do
+            base=$(basename "$item")
+            if [ -d "$item" ] && [ -d "$base" ]; then
+              cp -a "$item"/. "$base"/
+              rm -rf "$item"
+            else
+              rm -rf "$base"
+              mv "$item" "$base"
+            fi
+          done
           rmdir Chrono-main
           shopt -u dotglob
 
