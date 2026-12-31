@@ -1,0 +1,6 @@
+{
+  "name": "Chrono",
+  "description": "A 100% offline Material 3 calendar and task planner with month, week, day, year, and agenda views, recurring events, local reminders, JSON backup, and Jetpack Glance home-screen widgets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
