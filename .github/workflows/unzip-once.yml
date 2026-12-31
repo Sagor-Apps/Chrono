@@ -1,0 +1,60 @@
+name: Unzip and Cleanup
+on:
+  push:
+    paths:
+      - '**/*.zip'
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Unzip (merge, flatten single wrapper folder if present)
+        run: |
+          find . -name "*.zip" -not -path "./.git/*" | while read -r zipfile; do
+            dir=$(dirname "$zipfile")
+            tmpdir=$(mktemp -d)
+            unzip -o "$zipfile" -d "$tmpdir"
+            rm -f "$zipfile"
+
+            shopt -s nullglob
+            entries=("$tmpdir"/*)
+            shopt -u nullglob
+
+            if [ "${#entries[@]}" -eq 1 ] && [ -d "${entries[0]}" ]; then
+              srcdir="${entries[0]}"
+            else
+              srcdir="$tmpdir"
+            fi
+
+            shopt -s dotglob
+            for item in "$srcdir"/*; do
+              base=$(basename "$item")
+              target="$dir/$base"
+              if [ -d "$item" ] && [ -d "$target" ]; then
+                cp -a "$item"/. "$target"/
+                rm -rf "$item"
+              else
+                rm -rf "$target"
+                mv "$item" "$target"
+              fi
+            done
+            shopt -u dotglob
+            rm -rf "$tmpdir"
+          done
+
+      - name: Delete this workflow file
+        run: rm -f .github/workflows/unzip-once.yml
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Auto: unzip uploaded zip, remove zip and this workflow" || echo "Nothing to commit"
+          git push
